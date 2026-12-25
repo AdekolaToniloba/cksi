@@ -38,7 +38,7 @@ describe("contact submission contract", () => {
   ])("rejects %o", (override, message) => {
     const result = contactSubmissionSchema.safeParse({ ...base, ...override });
     expect(result.success).toBe(false);
-    expect(result.error?.errors[0]?.message).toBe(message);
+    expect(result.error?.issues[0]?.message).toBe(message);
   });
 
   it("records the directory newsletter form and keeps old sources", () => {

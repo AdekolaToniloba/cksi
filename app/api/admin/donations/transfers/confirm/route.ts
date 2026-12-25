@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   const parsed = transferConfirmationSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { success: false, error: parsed.error.errors[0]?.message ?? "Please check the details." },
+      { success: false, error: parsed.error.issues[0]?.message ?? "Please check the details." },
       { status: 400 }
     );
   }

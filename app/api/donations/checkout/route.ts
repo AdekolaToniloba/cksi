@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   const parsed = cardCheckoutSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { success: false, error: parsed.error.errors[0]?.message ?? "Please check your details." },
+      { success: false, error: parsed.error.issues[0]?.message ?? "Please check your details." },
       { status: 400 }
     );
   }

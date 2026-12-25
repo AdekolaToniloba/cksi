@@ -30,7 +30,7 @@ export async function POST(
   const parsed = transferRejectionSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { success: false, error: parsed.error.errors[0]?.message ?? "A reason is required." },
+      { success: false, error: parsed.error.issues[0]?.message ?? "A reason is required." },
       { status: 400 }
     );
   }

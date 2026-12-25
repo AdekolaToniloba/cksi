@@ -12,7 +12,7 @@ export type ContactSubject = keyof typeof CONTACT_SUBJECTS;
 
 const personName = (label: string) =>
   z
-    .string({ required_error: `${label} is required` })
+    .string({ error: (issue) => (issue.input === undefined ? `${label} is required` : undefined) })
     .trim()
     .min(1, `${label} is required`)
     .max(80, `${label} must be 80 characters or fewer`);
@@ -49,7 +49,7 @@ const contactFields = z.object({
   firstName: personName("First name"),
   lastName: personName("Last name"),
   email: z
-    .string({ required_error: "Email is required" })
+    .string({ error: (issue) => (issue.input === undefined ? "Email is required" : undefined) })
     .trim()
     .max(254, "Email is too long")
     .email("Please enter a valid email address."),
@@ -62,23 +62,19 @@ const contactFields = z.object({
     .or(z.literal("")),
   // Older clients send only `subject`; newer ones send `topic` (and `subject` for compatibility).
   subject: z
-    .enum(Object.keys(CONTACT_SUBJECTS) as [ContactSubject, ...ContactSubject[]], {
-      errorMap: () => ({ message: "Please choose a subject" }),
-    })
+    .enum(Object.keys(CONTACT_SUBJECTS) as [ContactSubject, ...ContactSubject[]], { error: "Please choose a subject" })
     .optional(),
   topic: z
-    .enum(Object.keys(CONTACT_TOPICS) as [ContactTopic, ...ContactTopic[]], {
-      errorMap: () => ({ message: "Please choose a topic" }),
-    })
+    .enum(Object.keys(CONTACT_TOPICS) as [ContactTopic, ...ContactTopic[]], { error: "Please choose a topic" })
     .optional(),
-  source: z.enum(CONTACT_SOURCES, { errorMap: () => ({ message: "Unknown form" }) }).optional(),
+  source: z.enum(CONTACT_SOURCES, { error: "Unknown form" }).optional(),
   /** One key per form submission, reused when the same submission is retried. */
   submissionKey: z
     .string()
     .regex(/^[A-Za-z0-9_-]{16,64}$/, "Invalid submission key")
     .optional(),
   message: z
-    .string({ required_error: "Message is required" })
+    .string({ error: (issue) => (issue.input === undefined ? "Message is required" : undefined) })
     .trim()
     .min(10, "Message must be at least 10 characters.")
     .max(5000, "Message must be 5,000 characters or fewer."),
@@ -103,13 +99,15 @@ export const NEWSLETTER_SOURCES = ["directory", "footer", "volunteer-form", "don
 
 export const newsletterSubscriptionSchema = z.object({
   email: z
-    .string({ required_error: "Email is required" })
+    .string({ error: (issue) => (issue.input === undefined ? "Email is required" : undefined) })
     .trim()
     .max(254, "Email is too long")
     .email("Please enter a valid email address."),
-  // Unknown sources are recorded as "unknown" rather than rejected.
+  // Unknown sources are recorded as "unknown" rather than rejected. `.optional()`
+  // keeps a missing key valid: zod 4 treats a bare unknown-then-transform as required.
   source: z
     .unknown()
+    .optional()
     .transform((value) =>
       (NEWSLETTER_SOURCES as readonly unknown[]).includes(value)
         ? (value as (typeof NEWSLETTER_SOURCES)[number])
