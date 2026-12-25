@@ -25,7 +25,6 @@
     "email:test": "NODE_OPTIONS=--conditions=react-server tsx scripts/send-test-receipt.ts"
   },
   "dependencies": {
-    "@emotion/is-prop-valid": "latest",
     "@googleapis/analyticsdata": "^10.1.1",
     "@googleapis/searchconsole": "^11.1.0",
     "@googleapis/sheets": "^18.3.0",
@@ -42,7 +41,6 @@
     "cloudinary": "^2.7.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
-    "framer-motion": "latest",
     "lucide-react": "^0.454.0",
     "next": "15.5.26",
     "next-auth": "^4.24.11",
