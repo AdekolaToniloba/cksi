@@ -9,6 +9,7 @@ import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Providers } from "@/components/providers/session-provider";
 import { LayoutDashboard, Inbox, Users, HandCoins, LineChart, Settings, Menu, LogOut } from "lucide-react";
 
 // Only screens that work are listed. Public content (homepage, events,
@@ -26,11 +27,22 @@ function isActive(pathname: string, href: string) {
   return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+// The next-auth session provider lives here, not in the root layout: on public
+// pages it would call /api/auth/session (a serverless invocation) on every page
+// load and again each time the tab regains focus, for a session nobody reads.
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  return (
+    <Providers>
+      <AdminShell>{children}</AdminShell>
+    </Providers>
+  );
+}
+
+function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const router = useRouter();
