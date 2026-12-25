@@ -802,7 +802,7 @@ npm run build   # prisma generate && next build
 npm run start
 ```
 
-**Confirmed:** current builds ignore type and lint failures. Remove the ignore flags only after fixing errors and configuring ESLint. Google Fonts require network access during build because `next/font/google` is used.
+**Confirmed:** current builds ignore type and lint failures. Remove the ignore flags only after fixing errors and configuring ESLint. Fonts are self-hosted with `next/font/local` from `public/cksi`, so builds need no network access to Google Fonts.
 
 **CI:** [`.github/workflows/backend-tests.yml`](.github/workflows/backend-tests.yml) installs with `npm ci` on Node 22 and runs `npm test`. Type checking, linting, builds, migration checks, and coverage artifacts remain in BE-0004 scope.
 

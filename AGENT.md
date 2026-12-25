@@ -48,7 +48,7 @@ Check from the cheapest step up, and stop at the first failure:
 3. `npx vitest run <related test files>`; the full suite only before a pull request
 4. UI changes only: check the pages you touched with the page checker
    (below), including mobile at 375px. Confirm fonts load from
-   next/font/google.
+   next/font/local (the files in public/cksi), not from Google.
 5. `npm run build` once, before opening the pull request, not after every edit
 
 ## Compute Budget

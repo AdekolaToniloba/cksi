@@ -1,8 +1,7 @@
 // cksi/app/layout.tsx
 import type React from "react";
 import type { Metadata } from "next";
-import { DM_Serif_Display } from "next/font/google";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Toast } from "@/components/ui/toast";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -13,18 +12,25 @@ import { SiteHeader } from "@/components/cksi/site-header";
 import { SiteFooter } from "@/components/cksi/site-footer";
 import { SITE_URL } from "@/lib/seo";
 
-const dmSerif = DM_Serif_Display({
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["normal", "italic"],
+// Self-hosted so builds never fetch from Google Fonts (next/font/google
+// failed builds when Google answered with unexpected font URLs). These are
+// the same latin-subset files Google serves; public/cksi/*-OFL.txt has the
+// licences, and components/cksi/site.css uses the same files.
+const dmSerif = localFont({
+  src: [
+    { path: "../public/cksi/display.woff2", weight: "400", style: "normal" },
+    { path: "../public/cksi/italic.woff2", weight: "400", style: "italic" },
+  ],
   variable: "--font-dm-serif",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
 
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  style: ["normal", "italic"],
+const jakarta = localFont({
+  src: [
+    { path: "../public/cksi/jakarta.woff2", weight: "300 700", style: "normal" },
+    { path: "../public/cksi/jakarta-italic.woff2", weight: "300 700", style: "italic" },
+  ],
   variable: "--font-jakarta",
   display: "swap",
 });
