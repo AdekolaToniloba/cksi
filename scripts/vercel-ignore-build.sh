@@ -24,7 +24,8 @@ if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
   git fetch --quiet --depth=1 origin "$base" 2>/dev/null || { echo "Base $base unavailable: building."; exit 1; }
 fi
 
-changed="$(git diff --name-only "$base" HEAD 2>/dev/null)" || { echo "Diff failed: building."; exit 1; }
+# --no-renames lists both sides of a rename, so moving a served file into docs/ still builds.
+changed="$(git diff --no-renames --name-only "$base" HEAD 2>/dev/null)" || { echo "Diff failed: building."; exit 1; }
 
 if [ -z "$changed" ]; then
   # Same tree as the last deployment, e.g. a manual redeploy: build.
@@ -32,8 +33,12 @@ if [ -z "$changed" ]; then
   exit 1
 fi
 
-if echo "$changed" | grep -qvE '(\.md$|^\.github/)'; then
-  echo "App files changed since $base: building."
+# grep -v exits 0 when some line is not docs/CI (build), 1 when none is (skip),
+# and 2 or more on an error (build).
+printf '%s\n' "$changed" | grep -qvE '(\.md$|^\.github/)'
+status=$?
+if [ "$status" -ne 1 ]; then
+  if [ "$status" -eq 0 ]; then echo "App files changed since $base: building."; else echo "File filter failed: building."; fi
   exit 1
 fi
 
