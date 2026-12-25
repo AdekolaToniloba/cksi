@@ -8,27 +8,23 @@ import { useRouter, usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import {
-  LayoutDashboard,
-  FileText,
-  Users,
-  ImageIcon,
-  Home,
-  DollarSign,
-  Menu,
-  LogOut,
-} from "lucide-react";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { LayoutDashboard, Inbox, Users, HandCoins, LineChart, Settings, Menu, LogOut } from "lucide-react";
 
+// Only screens that work are listed. Public content (homepage, events,
+// photography, stories) is published by engineers in the repository, not here.
 const navigation = [
-  { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { name: "Blog Posts", href: "/admin/blog", icon: FileText },
-  { name: "Gallery", href: "/admin/gallery", icon: ImageIcon },
-  { name: "Media", href: "/admin/media", icon: ImageIcon },
-  { name: "Homepage", href: "/admin/homepage", icon: Home },
-  { name: "Donations", href: "/admin/donations", icon: DollarSign },
-  { name: "Bank Transfers", href: "/admin/donations/transfers", icon: DollarSign },
+  { name: "Overview", href: "/admin", icon: LayoutDashboard },
+  { name: "Inbox", href: "/admin/inbox", icon: Inbox },
+  { name: "Volunteers", href: "/admin/volunteers", icon: Users },
+  { name: "Donations", href: "/admin/donations", icon: HandCoins },
+  { name: "Traffic & SEO", href: "/admin/insights", icon: LineChart },
+  { name: "Settings", href: "/admin/settings", icon: Settings },
 ];
+
+function isActive(pathname: string, href: string) {
+  return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export default function AdminLayout({
   children,
@@ -76,19 +72,20 @@ export default function AdminLayout({
         <h2 className="text-lg font-semibold">CKSI Admin</h2>
         <p className="text-sm text-muted-foreground">{session.user.email}</p>
       </div>
-      <nav className="flex-1 p-4 space-y-2">
+      <nav aria-label="Admin" className="flex-1 p-4 space-y-2">
         {navigation.map((item) => {
-          const isActive = pathname === item.href;
+          const active = isActive(pathname, item.href);
           return (
             <Link
               key={item.name}
               href={item.href}
-              className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-                isActive ? "bg-primary text-white" : "hover:bg-muted"
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                active ? "bg-primary text-white" : "hover:bg-muted"
               }`}
               onClick={() => setIsSidebarOpen(false)}
             >
-              <item.icon className="h-4 w-4" />
+              <item.icon className="h-4 w-4" aria-hidden="true" />
               {item.name}
             </Link>
           );
@@ -117,6 +114,7 @@ export default function AdminLayout({
       {/* Mobile Sidebar */}
       <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
         <SheetContent side="left" className="p-0 w-72">
+          <SheetTitle className="sr-only">Admin menu</SheetTitle>
           <Sidebar />
         </SheetContent>
       </Sheet>
@@ -125,18 +123,20 @@ export default function AdminLayout({
       <div className="lg:pl-72">
         {/* Top Bar */}
         <div className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-          </Sheet>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            aria-label="Open admin menu"
+            onClick={() => setIsSidebarOpen(true)}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </Button>
 
           <div className="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
             <div className="flex items-center gap-x-4 lg:gap-x-6">
               <h1 className="text-lg font-semibold">
-                {navigation.find((item) => item.href === pathname)?.name ||
+                {[...navigation].reverse().find((item) => isActive(pathname, item.href))?.name ||
                   "Admin"}
               </h1>
             </div>

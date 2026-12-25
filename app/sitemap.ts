@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { PUBLIC_PAGES } from "@/lib/public-seo";
+import { indexableRoutes } from "@/lib/seo-registry";
 import { siteUrl } from "@/lib/seo";
 
 // Do not require a live database during builds. Successful content reads are
@@ -61,7 +61,15 @@ const publishedContent = unstable_cache(
   { revalidate: 3600 },
 );
 
+/**
+ * Designed pages come from the shared registry (lib/seo-registry.ts): landing,
+ * programme and press pages, the curated albums and the curated stories. Every
+ * published historic database post and event keeps its own URL here as well.
+ * Utility pages, drafts, admin and API paths are never listed.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticPages = Object.keys(PUBLIC_PAGES).map((path) => ({ url: siteUrl(path) }));
-  return [...staticPages, ...await publishedContent()];
+  const designed = indexableRoutes().map(({ path }) => ({ url: siteUrl(path) }));
+  const listed = new Set(designed.map(({ url }) => url));
+  const records = (await publishedContent()).filter(({ url }) => !listed.has(url));
+  return [...designed, ...records];
 }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { prisma } from "@/lib/prisma";
-import { MAX_RECEIPT_ATTEMPTS, retryDelayMs, sendPendingReceipts } from "@/lib/receipts/sender";
+import { MAX_RECEIPT_ATTEMPTS, RECEIPT_CLAIM_TTL_MS, retryDelayMs, sendPendingReceipts } from "@/lib/receipts/sender";
 import type { MailMessage, MailTransport } from "@/lib/mail/transport";
 
 // Real PostgreSQL; the SMTP transport is a fake, so no email is ever sent.
@@ -82,6 +82,43 @@ describe.skipIf(!hasTestDatabase)("receipt outbox (real database)", { timeout: 6
       const copies = sent.filter((message) => message.headers?.["X-Entity-Ref-ID"] === receipt.paymentKey);
       expect(copies).toHaveLength(1);
     }
+  });
+
+  it("does not send again when a second worker starts while the first is still sending", async () => {
+    const receipt = await queueReceipt();
+    const sent: MailMessage[] = [];
+    let nested: Promise<unknown> | null = null;
+    // The first worker has claimed the receipt and is mid-send when a second worker reads the outbox.
+    const transport: MailTransport = {
+      send: vi.fn(async (message: MailMessage) => {
+        if (message.headers?.["X-Entity-Ref-ID"] === receipt.paymentKey && !nested) {
+          nested = sendPendingReceipts({ transport, limit: 100 });
+          await nested;
+        }
+        sent.push(message);
+        return { messageId: `msg_${sent.length}` };
+      }),
+    };
+
+    await sendPendingReceipts({ transport, limit: 100 });
+
+    expect(sent.filter((message) => message.headers?.["X-Entity-Ref-ID"] === receipt.paymentKey)).toHaveLength(1);
+    expect(await prisma.receiptDelivery.findUniqueOrThrow({ where: { id: receipt.id } })).toMatchObject({ status: "SENT", attempts: 1 });
+  });
+
+  it("recovers a receipt whose worker stopped after claiming it", async () => {
+    const receipt = await queueReceipt();
+    // A crashed worker leaves the row claimed (attempt counted, still PENDING).
+    await prisma.receiptDelivery.update({ where: { id: receipt.id }, data: { attempts: 1 } });
+    const { transport, sent } = fakeTransport();
+    const mine = () => sent.filter((message) => message.headers?.["X-Entity-Ref-ID"] === receipt.paymentKey);
+
+    await sendPendingReceipts({ transport, limit: 100 });
+    expect(mine()).toHaveLength(0);
+
+    await sendPendingReceipts({ transport, limit: 100, now: new Date(Date.now() + RECEIPT_CLAIM_TTL_MS + 1000) });
+    expect(mine()).toHaveLength(1);
+    expect(await prisma.receiptDelivery.findUniqueOrThrow({ where: { id: receipt.id } })).toMatchObject({ status: "SENT", attempts: 2 });
   });
 
   it("skips receipts for donations that are not confirmed", async () => {

@@ -200,43 +200,34 @@ Every public page renders inside the `.cksi-site` shell. Page markup lives in `c
 
 ### Admin pages
 
-All `/admin/:path*` page requests are matched by [`middleware.ts`](middleware.ts). Most client pages also inspect `useSession`; server blog pages/actions call `requireAdminAuth`.
+Updated 2026-12-25 for [ADMIN_API_PLAN.md](ADMIN_API_PLAN.md); details in [ADMIN_API_IMPLEMENTATION.md](ADMIN_API_IMPLEMENTATION.md). All `/admin/:path*` requests are matched by [`middleware.ts`](middleware.ts). Every admin page is a server component that calls `requireAdminAuth()`; server actions call `requireAdminForAction()` ([`lib/admin/actions.ts`](lib/admin/actions.ts)) and record an `AdminAuditEvent`.
 
 | Route | Purpose | Main backend |
 |---|---|---|
 | `/admin/login` | Credentials login | NextAuth `signIn("credentials")` |
-| `/admin` | Dashboard | Four admin stats APIs; substitutes demo data on failure |
-| `/admin/blog` | List/delete posts | Direct server Prisma + blog server action |
-| `/admin/blog/new` | Create post | Blog server action |
-| `/admin/blog/edit/[id]` | Edit post | Direct Prisma read + blog server action |
-| `/admin/gallery` | Event list/create-state/delete/publish | Admin gallery APIs |
-| `/admin/gallery/events/new` | Create event | Admin gallery API |
-| `/admin/gallery/events/edit/[id]` | Edit/delete event | Admin gallery API |
-| `/admin/gallery/events/[id]` | Event/media management | Admin event/media APIs |
-| `/admin/gallery/events/[id]/upload` | Batch media upload/finalization | Cloudinary upload API then media API |
-| `/admin/media` | General media uploader | Cloudinary upload API |
-| `/admin/homepage` | Homepage/hero record management | Publicly exposed homepage/hero APIs |
-| `/admin/donations` | Donation records/filter | Protected donation list API; export button is not wired |
-| `/admin/volunteers` | Volunteer list/metrics/status/export | Mixed protected and unprotected volunteer APIs |
+| `/admin` | Overview: outstanding work, then giving, applications, enquiries and search summary for 7/28/90 Lagos days | [`lib/admin/overview.ts`](lib/admin/overview.ts), [`lib/admin/donation-reporting.ts`](lib/admin/donation-reporting.ts), Search Console reader |
+| `/admin/inbox`, `/admin/inbox/[id]` | Enquiries from the contact and partnership forms; status changes | [`lib/admin/inbox.ts`](lib/admin/inbox.ts) |
+| `/admin/volunteers` | Applications, status, search, export | Server wrapper + `VolunteersManager`; volunteer APIs |
+| `/admin/donations` | Transactions: filters, per-currency totals, pagination, CSV export | Shared donation reporting |
+| `/admin/donations/transfers` | Bank transfer notices: confirm or reject | Transfer APIs |
+| `/admin/donations/receipts` | Receipt outbox; retry failed receipts | [`lib/admin/receipts.ts`](lib/admin/receipts.ts) |
+| `/admin/insights` | Traffic & SEO: Search Console, GA4, completions, technical SEO checks | [`lib/insights/`](lib/insights), [`lib/seo-registry.ts`](lib/seo-registry.ts) |
+| `/admin/settings` | Staff alert mailbox, failed emails, test alert, service readiness | [`lib/admin/operations.ts`](lib/admin/operations.ts) |
+
+The blog, gallery, media and homepage editors were removed. Their URLs redirect (307) to `/admin?notice=publishing` ([`next.config.mjs`](next.config.mjs)); public content is published in code ([PUBLISHING.md](PUBLISHING.md)).
 
 ### Public APIs
 
 | Method/path | Purpose | Validation | Data/provider | File |
 |---|---|---|---|---|
 | `GET/POST /api/auth/[...nextauth]` | NextAuth protocol/login | Login Zod inside credentials provider | User + JWT | [`app/api/auth/[...nextauth]/route.ts`](app/api/auth/[...nextauth]/route.ts) |
-| `POST /api/contact` | Append contact row | Manual required/email/message checks | Google Sheets | [`app/api/contact/route.ts`](app/api/contact/route.ts) |
+| `POST /api/contact` | Contact and partnership intake | Shared Zod schema (topic, source, submission key) | Google Sheets by default; PostgreSQL `Enquiry` plus queued emails when `CONTACT_INTAKE_MODE=inbox` | [`app/api/contact/route.ts`](app/api/contact/route.ts) |
 | `POST /api/newsletter` | Append subscriber row | Manual email/source allowlist | Google Sheets | [`app/api/newsletter/route.ts`](app/api/newsletter/route.ts) |
 | `POST /api/donations/create` | Create pending donation | Manual amount/email; ingest-time encoding | Donation | [`app/api/donations/create/route.ts`](app/api/donations/create/route.ts) |
 | `POST /api/donations/verify` | Verify Paystack result/update status | Presence only | Donation + Paystack | [`app/api/donations/verify/route.ts`](app/api/donations/verify/route.ts) |
-| `GET /api/gallery/events` | Published event summaries | None | GalleryEvent/Media | [`app/api/gallery/events/route.ts`](app/api/gallery/events/route.ts) |
-| `GET /api/gallery/events/[slug]` | Published event detail | Slug used directly | GalleryEvent/Media | [`app/api/gallery/events/[slug]/route.ts`](app/api/gallery/events/[slug]/route.ts) |
-| `GET /api/hero` | Active hero records | None | HeroCarousel | [`app/api/hero/route.ts`](app/api/hero/route.ts) |
-| `POST /api/hero` | Create hero record | None | HeroCarousel | same file; **authorization gap** |
-| `PUT/DELETE /api/hero/[id]` | Update/delete hero | None | HeroCarousel | [`app/api/hero/[id]/route.ts`](app/api/hero/[id]/route.ts); **authorization gap** |
-| `GET /api/homepage` | Homepage records | None | HomepageContent | [`app/api/homepage/route.ts`](app/api/homepage/route.ts) |
-| `POST /api/homepage` | Create homepage record | None | HomepageContent | same file; **authorization gap** |
-| `PUT /api/homepage/[id]` | Update homepage record | None | HomepageContent | [`app/api/homepage/[id]/route.ts`](app/api/homepage/[id]/route.ts); **authorization gap** |
-| `POST /api/volunteer` | Create application | Shared Zod + duplicate lookup | Volunteer | [`app/api/volunteer/route.ts`](app/api/volunteer/route.ts) |
+| `GET /api/gallery/events` | Published event summaries with counts by media type | None | Shared reader [`lib/gallery-data.ts`](lib/gallery-data.ts) | [`app/api/gallery/events/route.ts`](app/api/gallery/events/route.ts) |
+| `GET /api/gallery/events/[slug]` | Published event detail; 404 absent, 500 unavailable | Slug used as a lookup key | Shared reader | [`app/api/gallery/events/[slug]/route.ts`](app/api/gallery/events/[slug]/route.ts) |
+| `POST /api/volunteer` | Create application and queue its acknowledgement and staff alert | Shared Zod + duplicate lookup | Volunteer, NotificationDelivery | [`app/api/volunteer/route.ts`](app/api/volunteer/route.ts) |
 | `GET/PATCH/DELETE /api/volunteer/[id]` | Read/review/delete applicant | Status-only manual check on PATCH | Volunteer | [`app/api/volunteer/[id]/route.ts`](app/api/volunteer/[id]/route.ts); **authorization/PII gap** |
 | `GET /api/volunteer/metrics` | Counts/recent applicants | Unbounded `days` parsing | Volunteer | [`app/api/volunteer/metrics/route.ts`](app/api/volunteer/metrics/route.ts); **authorization/PII gap** |
 
@@ -244,15 +235,13 @@ All `/admin/:path*` page requests are matched by [`middleware.ts`](middleware.ts
 
 | Method/path | Guard | Side effects/response | Known issue |
 |---|---|---|---|
-| `GET /api/donations/list` | `requireAdminAuthAPI` | Paginated records + total raised | Unbounded caller limit; shape uses `meta` |
-| `GET /api/donations/export` | `requireAdminAuthAPI` | CSV/JSON, max 5,000 rows | Date/status validation and CSV formula hardening absent |
+| `GET /api/donations/list` | `requireAdminAuthAPI` | Validated filters; pages of 20; `meta.confirmedTotals[]` per currency and `needsReconciliation` | — |
+| `GET /api/donations/export` | `requireAdminAuthAPI` | CSV with the shared filter, inclusive Lagos dates, max 5,000 rows; `no-store`; audited | — |
 | `GET /api/volunteer` | `requireAdminAuthAPI` | Filtered/paginated applicant list | Filter/page bounds absent |
-| `GET/POST /api/admin/gallery/events` | redirecting `requireAdminAuth` | List/create events | Auth redirects can become 500 in broad catch |
-| `GET/PATCH/DELETE /api/admin/gallery/events/[id]` | redirecting guard | Read/update/delete event | DB cascade does not remove Cloudinary files |
-| `GET/POST /api/admin/gallery/events/[id]/media` | redirecting guard | List/finalize media | Body largely trusted |
-| `PATCH/DELETE /api/admin/gallery/events/[id]/media/[mediaId]` | redirecting guard | Update/delete media | Cloudinary cleanup failure is swallowed |
-| `POST/DELETE /api/storage/cloudinary/upload` | redirecting guard | Upload/delete Cloudinary asset | Server type/size checks absent; full buffering |
-| `GET /api/admin/stats/*` | redirecting guard | Dashboard stats | Blog/program/donation stats are placeholders; response mismatches dashboard expectations |
+| `GET/POST /api/admin/jobs/send-notifications` | Cron secret or admin | Sends queued enquiry and volunteer emails | Needs a schedule (see SETUP.md) |
+| `GET/POST /api/admin/jobs/send-receipts`, `/reconcile-payments` | Cron secret or admin | Receipts; card payment recovery | Needs a schedule (see SETUP.md) |
+
+Removed 2026-12-25: `/api/admin/gallery/events/**`, `/api/storage/cloudinary/upload`, `/api/hero{,/[id]}`, `/api/homepage{,/[id]}` and `/api/admin/stats/*`. Their only callers were the retired editors and the old dashboard.
 
 `GET /api/admin/health` and `GET /api/admin/metrics` are named administrative but have **no auth guard**.
 
@@ -264,11 +253,13 @@ All `/admin/:path*` page requests are matched by [`middleware.ts`](middleware.ts
 
 ### Server actions
 
-| Action | Protection/validation | Side effects | File |
-|---|---|---|---|
-| `createBlogPost` | `requireAdminAuth` + `blogPostSchema.safeParse` | Slug check, BlogPost insert, path revalidation | [`actions/blog.ts`](actions/blog.ts) |
-| `updateBlogPost` | Same | BlogPost update, publish timestamp reset, revalidation | same |
-| `deleteBlogPost` | `requireAdminAuth`; no schema | BlogPost delete, revalidation | same |
+All call `requireAdminForAction()` and record an `AdminAuditEvent`. `actions/blog.ts` was removed with the blog editor.
+
+| Action | Side effects | File |
+|---|---|---|
+| `retryReceiptAction` | Re-queues a failed receipt | [`app/admin/donations/receipts/actions.ts`](app/admin/donations/receipts/actions.ts) |
+| `setEnquiryStatusAction` | New / in progress / resolved | [`app/admin/inbox/actions.ts`](app/admin/inbox/actions.ts) |
+| `selectAlertRecipientAction`, `retryNotificationAction`, `sendTestAlertAction` | Alert mailbox label, failed-email retry, test alert to the selected approved mailbox | [`app/admin/settings/actions.ts`](app/admin/settings/actions.ts) |
 
 ## Frontend Architecture
 
@@ -584,15 +575,11 @@ sequenceDiagram
 
 ### Blog lifecycle
 
-1. Admin list server page calls `requireAdminAuth`, then Prisma lists posts/authors.
-2. New/edit form uses RHF/Zod and Tiptap.
-3. Submit constructs `FormData` and calls create/update server action.
-4. Server action rechecks admin, validates Zod, generates/checks slug, writes Prisma, and revalidates blog/admin paths.
-5. Delete action rechecks admin and deletes.
-6. Public list queries published posts, supports `q`, `category`, and page.
-7. Public detail loads by slug, hides drafts only in production, sanitizes HTML, and renders it.
+Updated 2026-12-25: there is no admin blog editor. Curated stories are code ([PUBLISHING.md](PUBLISHING.md)). Historic database posts are read-only:
 
-Risks: dynamic blog detail params violate the Next.js 15 async contract; image upload can orphan media; edit publish timestamp is reset whenever saved as published; no transactional audit trail.
+1. The public list merges curated stories with published posts and supports `q`, `category` and page.
+2. The public detail page loads by slug, hides drafts in production, sanitizes HTML and renders it.
+3. Corrections or withdrawals are reviewed SQL updates by an engineer.
 
 ### Donation and Paystack
 
@@ -624,30 +611,18 @@ Trust boundary: all browser fields are untrusted. Completion currently does not 
 
 ### Gallery and Cloudinary
 
-```mermaid
-sequenceDiagram
-    Admin->>Gallery API: create event
-    Gallery API->>PostgreSQL: GalleryEvent
-    Admin->>Upload API: multipart file
-    Upload API->>Cloudinary: upload stream
-    Cloudinary-->>Admin: URL/publicId/metadata
-    Admin->>Media API: finalize metadata
-    Media API->>PostgreSQL: GalleryMedia
-    Visitor->>/gallery: curated albums + published DB events (server)
-    Visitor->>/gallery/[slug]: EventLayout + viewer
-```
-
-The Cloudinary and DB writes are not atomic. Event cascade deletion removes rows only. Individual media deletion continues after Cloudinary failure. Public event list is cached but unpaginated.
+Updated 2026-12-25: upload, editing and the Cloudinary upload API were removed. Curated albums are code. Historic database events are read through [`lib/gallery-data.ts`](lib/gallery-data.ts), shared by `/gallery`, `/gallery/[slug]` and the public JSON routes, with no HTTP request to the site itself. Media is counted by type, and a cover pointing at hidden media is skipped. A database failure is reported as unavailable, never as "no events" or "not found". Successful reads are cached for 60 seconds. Existing Cloudinary URLs continue to be served by Cloudinary.
 
 ### Contact and newsletter
 
-- Contact API: public JSON → manual validation/rate limit → Google Sheets `Contact!A:H`.
+- Contact API: public JSON → shared Zod validation and rate limit. Then either Google Sheets `Contact!A:H` (`CONTACT_INTAKE_MODE=sheets`, the default) or, with `inbox`, an `Enquiry` row plus two queued `NotificationDelivery` rows in one transaction. A repeated `submissionKey` returns the original reference.
+- Notification worker ([`lib/notifications/worker.ts`](lib/notifications/worker.ts)) claims jobs with `FOR UPDATE SKIP LOCKED`. It runs after each submission and from `/api/admin/jobs/send-notifications`; delivery is at least once.
 - Newsletter API: public JSON → email/source validation/rate limit → Google Sheets `Newsletter!A:D`.
-- `/contact` and `/partnerships` post to the contact API; `NewsletterSignupForm` (on `/directory`) posts to the newsletter API.
+- `/contact` and `/partnerships` post to the contact API; `NewsletterSignupForm` (on `/directory`) posts to the newsletter API with source `directory`.
 
-### Admin dashboard statistics
+### Admin overview and reports
 
-The dashboard requests four APIs in parallel. Gallery API returns real keys (`totalEvents`, etc.), while the dashboard expects `count`; blog/program/donation APIs return placeholder zero objects with different keys. The dashboard therefore displays zeros or substitutes demo data on request failure. This is not an authoritative operations dashboard.
+Overview, Donations, list/export APIs and Traffic & SEO share one reporting definition ([`lib/admin/donation-reporting.ts`](lib/admin/donation-reporting.ts)). A confirmed gift is COMPLETED, has an exact amount and a confirmation date, and was not paid through a sandbox checkout. Totals are per currency. Every panel fails on its own and never shows a failed query as zero.
 
 ### Health, logs, metrics, rate limits, jobs
 
@@ -655,7 +630,7 @@ The dashboard requests four APIs in parallel. Gallery API returns real keys (`to
 - Metrics are in an in-memory array; `active_connections` is random.
 - Rate limits are an in-memory map with periodic cleanup.
 - Logging middleware is defined but not wired and would not observe the final route response.
-- No scheduled jobs are configured.
+- Job endpoints exist for notifications, receipts and payment recovery, but no schedule is configured or confirmed (see [SETUP.md](SETUP.md)).
 
 ## Validation and Error Handling
 
@@ -770,25 +745,29 @@ Names only; no values were copied.
 | `DIRECT_URL` | Secret | Prisma direct connection | Required by current schema; missing from `.env.example` |
 | `TEST_DATABASE_URL` | Test-only secret | Vitest setup maps this to `DATABASE_URL` for integration tests | Optional; PostgreSQL URL whose database name contains `test`; never production/staging/shared development |
 | `TEST_DIRECT_URL` | Test-only secret | Vitest setup maps this to `DIRECT_URL` | Optional; same safety rules as `TEST_DATABASE_URL`; falls back to the test database URL |
-| `NEXT_PUBLIC_SITE_URL` | Public | Server gallery self-fetch base URL | Missing from example; valid origin |
+| `NEXT_PUBLIC_SITE_URL` | Public | Fallback origin for Bachs return URLs and alert links (the gallery no longer self-fetches) | Optional; valid origin |
 | `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | Public | Paystack Inline | Required for donations; expected public-key prefix |
 | `PAYSTACK_SECRET_KEY` | Secret | Verify, webhook HMAC, health | Required for payments; never client-exposed |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Public | URLs/upload configuration/health | Required for media |
-| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Public | Unsigned browser upload | Optional fallback exists; preset must be tightly restricted |
-| `CLOUDINARY_API_KEY` | Server credential | Cloudinary SDK | Required for server management |
-| `CLOUDINARY_API_SECRET` | Secret | Cloudinary SDK | Required; never client-exposed |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Public | No consumer since the upload screens were removed | Legacy; can be removed from the deployment |
+| `CLOUDINARY_API_KEY` | Server credential | Only the unused `lib/cloudinary.ts` | Not needed by the running app; keep for any engineer-led withdrawal |
+| `CLOUDINARY_API_SECRET` | Secret | Same | Same; never client-exposed |
 | `CLOUDINARY_URL` | Secret-ish composite | Listed in example; no direct code consumer found | Optional/legacy; remove if unused |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Server credential | Sheets auth | Required for contact/newsletter APIs |
 | `GOOGLE_PRIVATE_KEY` | Secret | Sheets auth | Required; preserve newline encoding |
 | `CONTACT_SHEET_ID` | Server identifier | Contact tab | Required if API is used |
 | `NEWSLETTER_SHEET_ID` | Server identifier | Newsletter tab | Required if API is used |
 | `NEXT_PUBLIC_GA_ID` | Public | Google Analytics | Optional; guard missing configuration |
-| `GA_PROPERTY_ID`, `GA_CLIENT_EMAIL`, `GA_PRIVATE_KEY` | Server | Example only; no code consumer found | Optional/legacy |
+| `GA_PROPERTY_ID`, `GA_CLIENT_EMAIL`, `GA_PRIVATE_KEY` | Secret/server | GA4 Data API and Search Console reads in Traffic & SEO | Optional; read-only service account |
+| `GSC_SITE_URL` | Server | Exact Search Console property | Optional; missing shows "Connect Search Console" |
+| `CKSI_NOTIFICATION_RECIPIENTS` | Server | Approved staff alert mailboxes (`label:address,...`) | Required before inbox intake |
+| `CONTACT_INTAKE_MODE` | Server | `sheets` (default) or `inbox` | Switch only after the scheduler is verified |
+| `CRON_SECRET` | Secret | Bearer token for scheduled job endpoints | 16+ characters |
 | `HEALTH_CHECK_TOKEN` | Secret | Example only; health route does not use it | Intended but currently ineffective |
-| `EMAIL_FROM`, `EMAIL_SERVER_*` | Secret/server | Example only; no mail transport exists | Optional/unused |
+| `EMAIL_FROM`, `EMAIL_SERVER_*`, `EMAIL_REPLY_TO` | Secret/server | SMTP for receipts, acknowledgements and staff alerts | Required for email |
 | `SUPABASE_URL` | Secret/server | Historical migration script | Script-only; not in `.env.example` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Migration script | Script-only; highly sensitive |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Stale `SETUP.md`; no runtime consumer | Legacy documentation |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | No consumer (SETUP.md rewritten 2026-12-25) | Legacy |
 | `NODE_ENV` | Runtime | Logging, cookies, draft visibility | Framework-managed |
 
 ## Local Development Commands
@@ -1128,6 +1107,18 @@ Recommended execution order is the dependency order in the epic file: establish 
 **Remaining issues**
 
 - BE-0004 full CI quality gates remain incomplete. Repository-wide application TypeScript and lint failures remain under CTX-008.
+
+### 2026-12-25 — Admin and API plan, packages 0 to 5
+
+Implemented [ADMIN_API_PLAN.md](ADMIN_API_PLAN.md) on `dev` from `ad6fc70`, uncommitted and undeployed. The full record of changed files, migrations, tests and rollback steps is in [ADMIN_API_IMPLEMENTATION.md](ADMIN_API_IMPLEMENTATION.md). In summary:
+
+- the admin is reduced to Overview, Inbox, Volunteers, Donations, Traffic & SEO and Settings;
+- one donation reporting definition;
+- an enquiry inbox with a notification outbox and worker;
+- read-only GA4 and Search Console reports;
+- a registry-driven sitemap and a CI technical SEO test;
+- gallery reader fixes;
+- the CMS editors and their write APIs are retired.
 
 ## Glossary
 

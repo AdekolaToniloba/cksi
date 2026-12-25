@@ -6,6 +6,15 @@ const nextConfig = {
       { protocol: 'https', hostname: 'res.cloudinary.com' },
     ],
   },
+  // Old staff bookmarks for the retired content editors land on the Overview,
+  // which explains that publishing is now handled by engineers (PUBLISHING.md).
+  // Temporary redirects; the admin sign-in check still applies at /admin.
+  async redirects() {
+    return [
+      { source: '/admin/:section(homepage|media|blog|gallery)', destination: '/admin?notice=publishing', permanent: false },
+      { source: '/admin/:section(homepage|media|blog|gallery)/:rest*', destination: '/admin?notice=publishing', permanent: false },
+    ]
+  },
   async headers() {
     return [
       {

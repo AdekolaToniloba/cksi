@@ -2,7 +2,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { generateMetadata as createMetadata } from "@/lib/seo";
-import { CURATED_STORIES, STORY_BASE, getCuratedStory } from "@/components/cksi/designed-content";
+import { CURATED_STORIES, getCuratedStory } from "@/components/cksi/designed-content";
+import { curatedStorySeo } from "@/lib/seo-registry";
 
 export const dynamicParams = false;
 
@@ -18,13 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { key } = await params;
   const story = getCuratedStory(key);
   if (!story) return {};
-  return createMetadata({
-    title: `${story.title} | CKSI`,
-    description: story.description,
-    url: STORY_BASE + story.key,
-    image: story.image,
-    type: "article",
-  });
+  return createMetadata(curatedStorySeo(story));
 }
 
 export default async function CuratedStoryPage({ params }: Props) {

@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // tsconfig keeps JSX for Next.js; tests that read the curated page registry need it compiled.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
@@ -11,8 +13,19 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    // Test files are chosen per project below (a root include would be merged into both).
     setupFiles: ["./tests/setup/environment.ts"],
+    projects: [
+      {
+        extends: true,
+        test: { name: "unit-and-api", include: ["tests/**/*.test.ts"], exclude: ["tests/integration/db/**"] },
+      },
+      {
+        // Real-database files share outbox tables (receipts, notifications); run them one at a time.
+        extends: true,
+        test: { name: "database", include: ["tests/integration/db/**/*.test.ts"], fileParallelism: false },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary", "html"],

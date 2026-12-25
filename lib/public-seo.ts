@@ -30,6 +30,22 @@ export const PUBLIC_PAGES = {
     title: "Our Health, Education and Family Programs | CKSI",
     description: "Explore CKSI's healthcare, education, family support and community development programs for children and families across Nigeria.",
   },
+  "/programs/genotype-testing": {
+    title: "Genotype testing | CKSI",
+    description: "Tell CKSI your town and state. Ask about the next date, who can attend and what the visit will cost before you travel.",
+  },
+  "/programs/genetic-counseling": {
+    title: "Understanding your results | CKSI",
+    description: "If you’ve had a genotype test and still have questions, ask to speak with a counsellor. You can arrange a conversation without putting your results in a…",
+  },
+  "/programs/family-support": {
+    title: "Support for families | CKSI",
+    description: "A missed week of school. A question from a relative. Sometimes it helps to speak with another parent who has been there. Ask CKSI about groups and family…",
+  },
+  "/programs/campus-tour": {
+    title: "Red Campus Tour | CKSI",
+    description: "One question travels from classroom to radio studio. What do you want to know about your genotype?",
+  },
   "/gallery": {
     title: "Community Events, Photos and Videos | CKSI Gallery",
     description: "See photos and videos from CKSI's outreach, awareness activities and community events supporting children and families in Nigeria.",
@@ -37,6 +53,10 @@ export const PUBLIC_PAGES = {
   "/blog": {
     title: "Stories, News and Sickle Cell Awareness | CKSI Blog",
     description: "Read CKSI's latest stories, organisation news and updates on sickle cell awareness, community outreach and family support in Nigeria.",
+  },
+  "/press": {
+    title: "In the press | CKSI",
+    description: "In an interview with BO News, co-founder Tofunmi Adekola discusses community testing and the Red Umbrella Walk.",
   },
   "/contact": {
     title: "Contact Our Team | CKSI",

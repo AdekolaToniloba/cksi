@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RefreshCcw } from "lucide-react";
+import { DonationsTabs } from "@/components/admin/admin-ui";
 
 type Notice = {
   id: string;
@@ -134,6 +135,7 @@ export default function TransferReconciliationPage() {
 
   return (
     <div className="space-y-6">
+      <DonationsTabs active="transfers" />
       <div>
         <h1 className="text-2xl font-bold">Bank transfer reconciliation</h1>
         <p className="text-sm text-muted-foreground">

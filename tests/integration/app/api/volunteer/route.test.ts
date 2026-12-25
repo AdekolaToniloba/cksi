@@ -6,6 +6,9 @@ const txMock = vi.hoisted(() => ({
     findFirst: vi.fn(),
     create: vi.fn(),
   },
+  notificationDelivery: {
+    createMany: vi.fn(),
+  },
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -100,6 +103,15 @@ describe("POST /api/volunteer", () => {
     expect(lockOrder).toBeLessThan(checkOrder);
     expect(checkOrder).toBeLessThan(createOrder);
     expect(txMock.$executeRaw.mock.calls[0]).toContain("volunteer:ada@example.test");
+    // Acknowledgement and staff alert are queued in the same transaction, after the insert.
+    expect(txMock.notificationDelivery.createMany).toHaveBeenCalledTimes(1);
+    expect(txMock.notificationDelivery.createMany.mock.invocationCallOrder[0]).toBeGreaterThan(createOrder);
+    expect(txMock.notificationDelivery.createMany).toHaveBeenCalledWith({
+      data: [
+        { volunteerId: "vol_1", kind: "VOLUNTEER_ACKNOWLEDGEMENT", eventKey: "volunteer:vol_1:acknowledgement" },
+        { volunteerId: "vol_1", kind: "VOLUNTEER_STAFF_ALERT", eventKey: "volunteer:vol_1:staff-alert" },
+      ],
+    });
   });
 
   it("returns 409 without inserting when a recent application exists", async () => {
@@ -111,5 +123,6 @@ describe("POST /api/volunteer", () => {
 
     expect(response.status).toBe(409);
     expect(txMock.volunteer.create).not.toHaveBeenCalled();
+    expect(txMock.notificationDelivery.createMany).not.toHaveBeenCalled();
   });
 });

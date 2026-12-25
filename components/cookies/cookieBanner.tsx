@@ -2,13 +2,16 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { useCookieConsent } from "@/hooks/use-cookie-consent";
+import { isConsentBannerPage } from "@/lib/cookies/banner-scope";
 
 export function CookieBanner() {
   const { showBanner, acceptAll, rejectAll, openPreferences } =
     useCookieConsent();
+  const pathname = usePathname();
 
-  if (!showBanner) return null;
+  if (!showBanner || !isConsentBannerPage(pathname)) return null;
 
   return (
     <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-50 p-4 md:p-6">

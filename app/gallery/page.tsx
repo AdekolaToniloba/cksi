@@ -5,6 +5,9 @@ import { AlbumCard } from "@/components/cksi/album-card";
 import { NBSP, pluralize } from "@/components/cksi/format";
 import { GalleryPage } from "@/components/cksi/pages/gallery";
 
+// Same refresh interval as before; the albums are read from the database through lib/gallery.
+export const revalidate = 60;
+
 export default async function GalleryRoute() {
   let loadFailed = false;
   const events = await getGalleryEvents().catch((error: unknown) => {

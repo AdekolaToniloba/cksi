@@ -2,7 +2,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { generateMetadata as createMetadata } from "@/lib/seo";
-import { ALBUM_BASE, CURATED_ALBUMS, getCuratedAlbum } from "@/components/cksi/designed-content";
+import { CURATED_ALBUMS, getCuratedAlbum } from "@/components/cksi/designed-content";
+import { curatedAlbumSeo } from "@/lib/seo-registry";
 
 export const dynamicParams = false;
 
@@ -18,12 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { key } = await params;
   const album = getCuratedAlbum(key);
   if (!album) return {};
-  return createMetadata({
-    title: `${album.title} — CKSI Gallery`,
-    description: album.description,
-    url: ALBUM_BASE + album.key,
-    image: album.image,
-  });
+  return createMetadata(curatedAlbumSeo(album));
 }
 
 export default async function CuratedAlbumPage({ params }: Props) {

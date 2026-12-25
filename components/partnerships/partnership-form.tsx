@@ -2,6 +2,7 @@
 
 import "@/components/forms/cksi-forms.css";
 import { useEffect, useRef, useState } from "react";
+import { newSubmissionKey } from "@/components/forms/submission-key";
 
 const PARTNERSHIP_INTERESTS = {
   school: "Schools & universities",
@@ -59,6 +60,7 @@ export function PartnershipForm() {
   const nameRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const wasSubmitted = useRef(false);
+  const submissionKey = useRef<string | undefined>(undefined);
 
   const updateField = <K extends keyof ProposalFields>(key: K, value: ProposalFields[K]) =>
     setFields((current) => ({ ...current, [key]: value }));
@@ -126,6 +128,9 @@ export function PartnershipForm() {
           lastName: name.lastName,
           email: fields.email,
           subject: "partnership",
+          topic: "partnerships",
+          source: "partnership",
+          submissionKey: (submissionKey.current ??= newSubmissionKey()),
           message,
         }),
       });
@@ -136,6 +141,7 @@ export function PartnershipForm() {
         return;
       }
 
+      submissionKey.current = undefined;
       setFields(EMPTY_PROPOSAL);
       setIsSubmitted(true);
     } catch {

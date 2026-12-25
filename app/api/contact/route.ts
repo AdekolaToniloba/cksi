@@ -30,11 +30,28 @@
  *   CONTACT_SHEET_ID=
  */
 
+/*
+ * INBOX MODE (ADMIN_API_PLAN.md §5)
+ *
+ * With CONTACT_INTAKE_MODE=inbox, messages are saved to the PostgreSQL staff
+ * inbox (Enquiry) with their acknowledgement and staff-alert jobs in the same
+ * write, and Google Sheets is not written. Without it, the Sheets flow above is
+ * used unchanged. Switch only after the notification scheduler is verified, and
+ * record the cutover date (see SETUP.md). The response contract is the same in
+ * both modes; inbox mode adds a `reference`.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { getClientIP } from "@/lib/utils/ip";
 import { appendSheetRow, SheetsNotConfiguredError } from "@/lib/google-sheets";
-import { CONTACT_SUBJECTS, contactSubmissionSchema } from "@/lib/validations/contact";
+import { CONTACT_SUBJECTS, CONTACT_TOPICS, contactSubmissionSchema } from "@/lib/validations/contact";
+import { getContactIntakeMode, saveEnquiry } from "@/lib/enquiries/intake";
+import { runAfterResponse } from "@/lib/jobs/schedule";
+import { processNotifications } from "@/lib/notifications/worker";
+import { logger } from "@/lib/monitoring/logger";
+
+const SUCCESS_MESSAGE = "Thank you for reaching out. We will get back to you within 2 business days.";
 
 export async function POST(request: NextRequest) {
   try {
@@ -69,7 +86,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { firstName, lastName, email, phone, subject, message } = parsed.data;
+    const { firstName, lastName, email, phone, subject, topic, topicProvided, source, submissionKey, message } = parsed.data;
+
+    if (getContactIntakeMode() === "inbox") {
+      const saved = await saveEnquiry({ source, topic, firstName, lastName, email, phone, message, submissionKey });
+      logger.info("Enquiry accepted", { enquiryId: saved.enquiryId, status: saved.status, source, topic });
+      if (saved.status === "created") {
+        runAfterResponse("send-notifications", () => processNotifications({ limit: 4 }));
+      }
+      return NextResponse.json({ success: true, message: SUCCESS_MESSAGE, reference: saved.reference });
+    }
 
     await appendSheetRow(process.env.CONTACT_SHEET_ID, "Contact!A:H", [
       new Date().toISOString(), // Column A: Timestamp
@@ -77,15 +103,15 @@ export async function POST(request: NextRequest) {
       lastName, // Column C: Last Name
       email, // Column D: Email
       phone || "", // Column E: Phone (optional)
-      CONTACT_SUBJECTS[subject], // Column F: Subject
+      // Column F: the structured topic when the form sent one, else the legacy subject label
+      topicProvided || !subject ? CONTACT_TOPICS[topic] : CONTACT_SUBJECTS[subject],
       message, // Column G: Message
       "New", // Column H: Status (for CKSI team to update)
     ]);
 
     return NextResponse.json({
       success: true,
-      message:
-        "Thank you for reaching out. We will get back to you within 2 business days.",
+      message: SUCCESS_MESSAGE,
     });
   } catch (error) {
     if (error instanceof SheetsNotConfiguredError) {
@@ -100,7 +126,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error("[CONTACT API] Error:", error instanceof Error ? error.message : error);
+    // Never log the message or contact details.
+    logger.error("Contact submission failed", { error: error instanceof Error ? error.name : "Unknown error" });
     return NextResponse.json(
       {
         success: false,

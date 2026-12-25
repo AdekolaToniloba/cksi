@@ -36,6 +36,9 @@ const ROUTES: Record<string, CksiRoute> = {
   "/directory/error": { page: "error", mainClass: "inside" },
 };
 
+/** Every designed public route, for the sitemap and technical SEO checks (lib/seo-registry.ts). */
+export const CKSI_ROUTE_PATHS: readonly string[] = Object.keys(ROUTES);
+
 const NOT_FOUND: CksiRoute = { page: "404", mainClass: "inside" };
 const ARTICLE: CksiRoute = { page: "article", mainClass: "inside" };
 const EVENT: CksiRoute = { page: "event", mainClass: "inside" };

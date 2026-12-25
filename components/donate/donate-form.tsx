@@ -279,7 +279,7 @@ export function DonateForm({ cardAvailable, bankDetails, cancelled = false }: Do
     <>
       <p className="notice">
         {cancelled
-          ? "Your payment was cancelled and you were not charged. You can try again below."
+          ? "Checkout closed before we received a payment confirmation. If you were charged, your gift will still be confirmed. Otherwise, you can try again below."
           : "One-time donation. Card gifts are paid on Bachs’ secure checkout."}
       </p>
       {step === "choose" && (

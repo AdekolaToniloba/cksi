@@ -1,145 +1,137 @@
 // app/api/donations/export/route.ts
+//
+// Admin-only, rate-limited, audited export of donation records. Uses the shared
+// filters and classification from lib/admin/donation-reporting.ts, so an export
+// contains exactly the records the Donations list shows for the same filters.
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { toCsv } from "@/lib/csv";
-import { toDonationDTO } from "@/lib/donations/serialize";
-import { DonationStatus, type Prisma } from "@prisma/client";
-import { requireAdminAuthAPI } from "@/lib/auth-helpers";
+import { getCurrentAdmin, requireAdminAuthAPI } from "@/lib/auth-helpers";
 import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { getClientIP } from "@/lib/utils/ip";
+import { logger } from "@/lib/monitoring/logger";
+import { recordAudit } from "@/lib/admin/actions";
+import { formatLagosDateTime } from "@/lib/admin/time";
+import {
+  CLASSIFICATION_LABELS,
+  MAX_EXPORT_ROWS,
+  classifyDonation,
+  exportDonations,
+  parseDonationFilter,
+  paymentEnvironment,
+  reportAmount,
+  toDonationReportDTO,
+} from "@/lib/admin/donation-reporting";
 
-const MAX_EXPORT_ROWS = 5000;
+export const dynamic = "force-dynamic";
+
+const CSV_HEADERS = [
+  "Created (Lagos)",
+  "Confirmed (Lagos)",
+  "Donor Name",
+  "Email",
+  "Phone",
+  "Amount",
+  "Currency",
+  "Exact amount recorded",
+  "Status",
+  "Counted as confirmed gift",
+  "Provider",
+  "Method",
+  "Environment",
+  "Type",
+  "Reference",
+  "Anonymous",
+];
 
 export async function GET(request: NextRequest) {
+  const authError = await requireAdminAuthAPI();
+  if (authError) return authError;
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return NextResponse.json({ success: false, error: "Admin access required." }, { status: 403 });
+  }
+
+  const rateLimit = await checkRateLimit(RATE_LIMITS.export, getClientIP(request));
+  if (!rateLimit.success) {
+    return NextResponse.json({ error: "Too many requests." }, { status: 429, headers: rateLimitHeaders(rateLimit) });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const parsed = parseDonationFilter((key) => searchParams.get(key));
+  if (!parsed.ok) {
+    return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
+  }
+  const format = searchParams.get("format") === "json" ? "json" : "csv";
+  const { filter } = parsed;
+
   try {
-    // Task 2: Secure — only admins can export donation data (NDPR/GDPR compliance)
-    const authError = await requireAdminAuthAPI();
-    if (authError) return authError;
+    const rows = await exportDonations(filter);
 
-    const rateLimit = await checkRateLimit(RATE_LIMITS.export, getClientIP(request));
-    if (!rateLimit.success) {
-      return NextResponse.json(
-        { error: "Too many requests." },
-        { status: 429, headers: rateLimitHeaders(rateLimit) }
-      );
-    }
-
-    const { searchParams } = new URL(request.url);
-
-    // Parse query parameters
-    const status = searchParams.get("status");
-    const startDate = searchParams.get("startDate");
-    const endDate = searchParams.get("endDate");
-    const format = searchParams.get("format") || "csv";
-
-    // Build filters
-    const where: Prisma.DonationWhereInput = {};
-
-    if (status && status !== "all") {
-      if (!Object.values(DonationStatus).includes(status as DonationStatus)) {
-        return NextResponse.json(
-          { success: false, error: "Invalid status filter" },
-          { status: 400 }
-        );
-      }
-      where.status = status as DonationStatus;
-    }
-
-    const parsedStart = startDate ? new Date(startDate) : null;
-    const parsedEnd = endDate ? new Date(endDate) : null;
-    if (
-      (parsedStart && Number.isNaN(parsedStart.getTime())) ||
-      (parsedEnd && Number.isNaN(parsedEnd.getTime()))
-    ) {
-      return NextResponse.json(
-        { success: false, error: "Invalid date filter" },
-        { status: 400 }
-      );
-    }
-
-    if (parsedStart || parsedEnd) {
-      where.createdAt = {
-        ...(parsedStart && { gte: parsedStart }),
-        ...(parsedEnd && { lte: parsedEnd }),
-      };
-    }
-
-    // Task 2: Hard cap to prevent Vercel timeout with large datasets
-    const donations = await prisma.donation.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: MAX_EXPORT_ROWS,
+    await recordAudit({
+      actorId: admin.id,
+      action: "donation.export",
+      targetType: "Donation",
+      targetId: "export",
+      details: {
+        format,
+        count: rows.length,
+        filters: {
+          status: filter.status ?? null,
+          currency: filter.currency ?? null,
+          from: filter.from ?? null,
+          to: filter.to ?? null,
+          review: filter.review,
+        },
+      },
     });
 
-    if (format === "csv") {
-      // Generate CSV content
-      const headers = [
-        "Date",
-        "Donor Name",
-        "Email",
-        "Phone",
-        "Amount (₦)",
-        "Currency",
-        "Status",
-        "Type",
-        "Reference",
-        "Campaign",
-        "Anonymous",
-      ];
-
-      const csvContent = toCsv([
-        headers,
-        ...donations.map((donation) => [
-          new Date(donation.createdAt).toLocaleDateString(),
-          donation.donorName || "Anonymous",
-          donation.donorEmail,
-          donation.donorPhone || "",
-          toDonationDTO(donation).amountExact,
-          donation.currency,
-          donation.status,
-          donation.donationType.replace("_", " "),
-          donation.paymentReference,
-          donation.campaignId || "General Fund",
-          donation.isAnonymous ? "Yes" : "No",
-        ]),
-      ]);
-
-      // Generate filename with date range
-      const startDateStr = startDate
-        ? new Date(startDate).toISOString().split("T")[0]
-        : "all";
-      const endDateStr = endDate
-        ? new Date(endDate).toISOString().split("T")[0]
-        : "all";
-      const filename = `cksi-donations-${startDateStr}-to-${endDateStr}.csv`;
-
-      return new NextResponse(csvContent, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/csv",
-          "Content-Disposition": `attachment; filename="${filename}"`,
-          "X-Export-Limit": MAX_EXPORT_ROWS.toString(),
-          "X-Export-Count": donations.length.toString(),
-        },
+    if (format === "json") {
+      return NextResponse.json({
+        success: true,
+        data: rows.map(toDonationReportDTO),
+        count: rows.length,
+        filters: filter,
       });
     }
 
-    // Default to JSON if format is not CSV
-    return NextResponse.json({
-      success: true,
-      data: donations.map(toDonationDTO),
-      count: donations.length,
-      filters: {
-        status,
-        startDate,
-        endDate,
+    const csv = toCsv([
+      CSV_HEADERS,
+      ...rows.map((row) => {
+        const amount = reportAmount(row);
+        return [
+          formatLagosDateTime(row.createdAt),
+          row.confirmedAt ? formatLagosDateTime(row.confirmedAt) : "",
+          row.donorName || "Anonymous",
+          row.donorEmail,
+          row.donorPhone || "",
+          amount.amount,
+          row.currency,
+          amount.exact ? "Yes" : "No",
+          row.status,
+          CLASSIFICATION_LABELS[classifyDonation(row)],
+          row.provider,
+          row.method ?? "",
+          paymentEnvironment(row),
+          row.donationType.replace("_", " "),
+          row.paymentReference,
+          row.isAnonymous ? "Yes" : "No",
+        ];
+      }),
+    ]);
+
+    const filename = `cksi-donations-${filter.from ?? "all"}-to-${filter.to ?? "all"}.csv`;
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+        "X-Export-Limit": MAX_EXPORT_ROWS.toString(),
+        "X-Export-Count": rows.length.toString(),
       },
     });
   } catch (error) {
-    console.error("Error exporting donations:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to export donations" },
-      { status: 500 }
-    );
+    logger.error("Donation export failed", { error: error instanceof Error ? error.name : "Unknown error" });
+    return NextResponse.json({ success: false, error: "Failed to export donations" }, { status: 500 });
   }
 }

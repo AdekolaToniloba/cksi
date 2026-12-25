@@ -32,18 +32,6 @@ vi.mock("@/lib/prisma", () => {
   };
 });
 
-vi.mock("@/lib/db/homepage", () => ({
-  HomepageService: new Proxy(
-    {},
-    {
-      get: () => (...args: unknown[]) => {
-        dataAccess(...args);
-        return Promise.resolve(null);
-      },
-    }
-  ),
-}));
-
 vi.mock("@/lib/monitoring/health", () => ({
   getHealthStatus: vi.fn(async (...args: unknown[]) => {
     dataAccess(...args);
@@ -86,15 +74,6 @@ type Handler = (request: NextRequest, context: unknown) => Promise<Response>;
  * demoted-admin callers below.
  */
 const ACCESS_POLICY: Record<string, "admin" | "public"> = {
-  "admin/gallery/events/[id]/media/[mediaId] PATCH": "admin",
-  "admin/gallery/events/[id]/media/[mediaId] DELETE": "admin",
-  "admin/gallery/events/[id]/media GET": "admin",
-  "admin/gallery/events/[id]/media POST": "admin",
-  "admin/gallery/events/[id] GET": "admin",
-  "admin/gallery/events/[id] PATCH": "admin",
-  "admin/gallery/events/[id] DELETE": "admin",
-  "admin/gallery/events GET": "admin",
-  "admin/gallery/events POST": "admin",
   "admin/donations/transfers GET": "admin",
   "admin/donations/transfers/confirm POST": "admin",
   "admin/donations/transfers/[id]/reject POST": "admin",
@@ -103,11 +82,9 @@ const ACCESS_POLICY: Record<string, "admin" | "public"> = {
   "admin/jobs/reconcile-payments POST": "admin",
   "admin/jobs/send-receipts GET": "admin",
   "admin/jobs/send-receipts POST": "admin",
+  "admin/jobs/send-notifications GET": "admin",
+  "admin/jobs/send-notifications POST": "admin",
   "admin/metrics GET": "admin",
-  "admin/stats/blog GET": "admin",
-  "admin/stats/donations GET": "admin",
-  "admin/stats/gallery GET": "admin",
-  "admin/stats/programs GET": "admin",
   "auth/[...nextauth] GET": "public",
   "auth/[...nextauth] POST": "public",
   "contact POST": "public",
@@ -120,16 +97,7 @@ const ACCESS_POLICY: Record<string, "admin" | "public"> = {
   "donations/verify POST": "public",
   "gallery/events/[slug] GET": "public",
   "gallery/events GET": "public",
-  "hero/[id] PUT": "admin",
-  "hero/[id] DELETE": "admin",
-  "hero GET": "public",
-  "hero POST": "admin",
-  "homepage/[id] PUT": "admin",
-  "homepage GET": "public",
-  "homepage POST": "admin",
   "newsletter POST": "public",
-  "storage/cloudinary/upload POST": "admin",
-  "storage/cloudinary/upload DELETE": "admin",
   "volunteer/[id] GET": "admin",
   "volunteer/[id] PATCH": "admin",
   "volunteer/[id] DELETE": "admin",
@@ -141,14 +109,6 @@ const ACCESS_POLICY: Record<string, "admin" | "public"> = {
 };
 
 const ROUTE_MODULES: Record<string, () => Promise<object>> = {
-  "admin/gallery/events/[id]/media/[mediaId]": () =>
-    import("@/app/api/admin/gallery/events/[id]/media/[mediaId]/route"),
-  "admin/gallery/events/[id]/media": () =>
-    import("@/app/api/admin/gallery/events/[id]/media/route"),
-  "admin/gallery/events/[id]": () =>
-    import("@/app/api/admin/gallery/events/[id]/route"),
-  "admin/gallery/events": () =>
-    import("@/app/api/admin/gallery/events/route"),
   "admin/donations/transfers": () => import("@/app/api/admin/donations/transfers/route"),
   "admin/donations/transfers/confirm": () =>
     import("@/app/api/admin/donations/transfers/confirm/route"),
@@ -156,23 +116,11 @@ const ROUTE_MODULES: Record<string, () => Promise<object>> = {
     import("@/app/api/admin/donations/transfers/[id]/reject/route"),
   "admin/jobs/reconcile-payments": () => import("@/app/api/admin/jobs/reconcile-payments/route"),
   "admin/jobs/send-receipts": () => import("@/app/api/admin/jobs/send-receipts/route"),
+  "admin/jobs/send-notifications": () => import("@/app/api/admin/jobs/send-notifications/route"),
   "admin/health": () => import("@/app/api/admin/health/route"),
   "admin/metrics": () => import("@/app/api/admin/metrics/route"),
-  "admin/stats/blog": () => import("@/app/api/admin/stats/blog/route"),
-  "admin/stats/donations": () =>
-    import("@/app/api/admin/stats/donations/route"),
-  "admin/stats/gallery": () =>
-    import("@/app/api/admin/stats/gallery/route"),
-  "admin/stats/programs": () =>
-    import("@/app/api/admin/stats/programs/route"),
   "donations/export": () => import("@/app/api/donations/export/route"),
   "donations/list": () => import("@/app/api/donations/list/route"),
-  "hero/[id]": () => import("@/app/api/hero/[id]/route"),
-  hero: () => import("@/app/api/hero/route"),
-  "homepage/[id]": () => import("@/app/api/homepage/[id]/route"),
-  homepage: () => import("@/app/api/homepage/route"),
-  "storage/cloudinary/upload": () =>
-    import("@/app/api/storage/cloudinary/upload/route"),
   "volunteer/[id]": () => import("@/app/api/volunteer/[id]/route"),
   "volunteer/metrics": () => import("@/app/api/volunteer/metrics/route"),
   volunteer: () => import("@/app/api/volunteer/route"),

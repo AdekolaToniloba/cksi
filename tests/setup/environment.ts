@@ -35,6 +35,13 @@ const PROVIDER_CREDENTIAL_VARIABLES = [
   "GOOGLE_PRIVATE_KEY",
   "CONTACT_SHEET_ID",
   "NEWSLETTER_SHEET_ID",
+  // Staff alert routing and intake mode: tests must opt in explicitly and use example.test addresses.
+  "CKSI_NOTIFICATION_RECIPIENTS",
+  "CONTACT_INTAKE_MODE",
+  "GA_PROPERTY_ID",
+  "GA_CLIENT_EMAIL",
+  "GA_PRIVATE_KEY",
+  "GSC_SITE_URL",
 ] as const;
 
 function assertTestDatabaseUrl(variableName: string, value: string): void {
@@ -58,9 +65,13 @@ function assertTestDatabaseUrl(variableName: string, value: string): void {
   }
 }
 
+// Prisma Client loads the project's .env for every variable that is NOT
+// already defined, the first time it is imported. Deleting a variable would
+// therefore let production credentials back in, so stripped variables are set
+// to an empty string instead. Application code treats empty values as unset.
 for (const [testVariable, runtimeVariable] of DATABASE_VARIABLES) {
   const testValue = process.env[testVariable]?.trim();
-  delete process.env[runtimeVariable];
+  process.env[runtimeVariable] = "";
 
   if (testValue) {
     assertTestDatabaseUrl(testVariable, testValue);
@@ -73,7 +84,7 @@ if (process.env.TEST_DATABASE_URL && !process.env.TEST_DIRECT_URL) {
 }
 
 for (const variableName of PROVIDER_CREDENTIAL_VARIABLES) {
-  delete process.env[variableName];
+  process.env[variableName] = "";
 }
 
 const blockedFetch = vi.fn(async () => {

@@ -11,6 +11,8 @@ import { boundedIntParam, enumParam } from "@/lib/validations/query";
 import { VolunteerCapacity, VolunteerStatus, type Prisma } from "@prisma/client";
 // Task 11: Import shared logger — removed duplicate local function
 import { logVolunteerActivity } from "@/lib/monitoring/volunteer-logger";
+import { runAfterResponse } from "@/lib/jobs/schedule";
+import { processNotifications } from "@/lib/notifications/worker";
 
 export async function POST(request: NextRequest) {
   const startTime = Date.now();
@@ -60,6 +62,13 @@ export async function POST(request: NextRequest) {
       }
 
       const created = await tx.volunteer.create({ data: validatedData });
+      // Emails are queued only for a newly accepted application, in the same transaction.
+      await tx.notificationDelivery.createMany({
+        data: [
+          { volunteerId: created.id, kind: "VOLUNTEER_ACKNOWLEDGEMENT", eventKey: `volunteer:${created.id}:acknowledgement` },
+          { volunteerId: created.id, kind: "VOLUNTEER_STAFF_ALERT", eventKey: `volunteer:${created.id}:staff-alert` },
+        ],
+      });
       return { volunteer: created } as const;
     });
 
@@ -97,8 +106,7 @@ export async function POST(request: NextRequest) {
       duration,
     });
 
-    // TODO: Send confirmation email to volunteer
-    // TODO: Send notification email to admin
+    runAfterResponse("send-notifications", () => processNotifications({ limit: 4 }));
 
     return NextResponse.json<VolunteerApiResponse>(
       {

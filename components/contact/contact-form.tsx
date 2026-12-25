@@ -2,21 +2,21 @@
 
 import "@/components/forms/cksi-forms.css";
 import { useEffect, useRef, useState } from "react";
-import type { ContactSubject } from "@/lib/validations/contact";
+import type { ContactSubject, ContactTopic } from "@/lib/validations/contact";
+import { newSubmissionKey } from "@/components/forms/submission-key";
 
-// The topics from the approved design. Each one is sent with one of the
-// subjects the contact API accepts; topics without their own subject are
-// sent as "general" and named at the top of the message.
+// The topics from the approved design. Each is sent as a structured `topic`,
+// plus the closest legacy `subject` so an older server still accepts it.
 const TOPICS = {
-  testing: { label: "Genotype testing", subject: "general" },
-  counselling: { label: "Counselling", subject: "general" },
-  families: { label: "Family support", subject: "general" },
-  donation: { label: "Donation support", subject: "donation" },
-  volunteer: { label: "Volunteering", subject: "volunteer" },
-  partner: { label: "Partnerships", subject: "partnership" },
-  press: { label: "Press enquiry", subject: "general" },
-  general: { label: "General enquiry", subject: "general" },
-} as const satisfies Record<string, { label: string; subject: ContactSubject }>;
+  testing: { label: "Genotype testing", subject: "general", topic: "testing" },
+  counselling: { label: "Counselling", subject: "general", topic: "counselling" },
+  families: { label: "Family support", subject: "general", topic: "family-support" },
+  donation: { label: "Donation support", subject: "donation", topic: "donations" },
+  volunteer: { label: "Volunteering", subject: "volunteer", topic: "volunteering" },
+  partner: { label: "Partnerships", subject: "partnership", topic: "partnerships" },
+  press: { label: "Press enquiry", subject: "general", topic: "press" },
+  general: { label: "General enquiry", subject: "general", topic: "general" },
+} as const satisfies Record<string, { label: string; subject: ContactSubject; topic: ContactTopic }>;
 
 type Topic = keyof typeof TOPICS;
 
@@ -102,6 +102,7 @@ export function ContactForm() {
   const nameRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const wasSubmitted = useRef(false);
+  const submissionKey = useRef<string | undefined>(undefined);
 
   const updateField = <K extends keyof ContactFields>(key: K, value: ContactFields[K]) =>
     setFields((current) => ({ ...current, [key]: value }));
@@ -138,8 +139,8 @@ export function ContactForm() {
     setErrorMessage(null);
 
     const topic = TOPICS[fields.topic];
+    // The topic travels as a field, so it is not repeated in the message.
     const details = [
-      topic.subject === "general" && fields.topic !== "general" ? `Topic: ${topic.label}` : "",
       fields.town.trim() ? `Town or city: ${fields.town.trim()}` : "",
       fields.state.trim() ? `State: ${fields.state.trim()}` : "",
     ].filter(Boolean);
@@ -154,6 +155,9 @@ export function ContactForm() {
           lastName: name.lastName,
           email: fields.email,
           subject: topic.subject,
+          topic: topic.topic,
+          source: "contact",
+          submissionKey: (submissionKey.current ??= newSubmissionKey()),
           message,
         }),
       });
@@ -165,6 +169,7 @@ export function ContactForm() {
         return;
       }
 
+      submissionKey.current = undefined;
       setFields(EMPTY_FIELDS);
       setIsSubmitted(true);
     } catch {

@@ -180,6 +180,8 @@ model Volunteer {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
+  notifications NotificationDelivery[]
+
   @@index([email])
   @@index([status])
   @@index([capacity])
@@ -350,6 +352,73 @@ model AdminAuditEvent {
   @@index([actorId, createdAt])
 }
 
+/// A message sent through the contact or partnership form. PostgreSQL is the
+/// staff inbox: staff read it after signing in and reply from their own mail
+/// client. Email alerts never carry the message body.
+model Enquiry {
+  id            String        @id @default(cuid())
+  /// Short reference shown to the sender and staff, e.g. "CK-7F3K2Q9D".
+  reference     String        @unique
+  source        EnquirySource
+  topic         EnquiryTopic
+  firstName     String
+  lastName      String
+  email         String
+  phone         String?
+  message       String
+  status        EnquiryStatus @default(NEW)
+  /// Client-generated key for one form submission; retries of the same submission reuse it.
+  submissionKey String?       @unique
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  resolvedAt    DateTime?
+
+  notifications NotificationDelivery[]
+
+  @@index([status, createdAt])
+  @@index([topic, createdAt])
+}
+
+/// Outbox for enquiry and volunteer emails. Each row belongs to exactly one
+/// enquiry or one volunteer (enforced by a CHECK constraint in the migration)
+/// and resolves its content from that record when sent. Deleting the source
+/// record deletes its queued rows, which cancels them.
+model NotificationDelivery {
+  id             String            @id @default(cuid())
+  enquiryId      String?
+  volunteerId    String?
+  kind           NotificationKind
+  /// Unique per event, e.g. "enquiry:<id>:acknowledgement", so a job is never queued twice.
+  eventKey       String            @unique
+  state          NotificationState @default(PENDING)
+  attempts       Int               @default(0)
+  nextAttemptAt  DateTime          @default(now())
+  claimExpiresAt DateTime?
+  /// When the SMTP server accepted the message (not proof of inbox delivery).
+  acceptedAt     DateTime?
+  /// Sanitised error type/code only; never message content or addresses.
+  lastErrorCode  String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  enquiry   Enquiry?   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  volunteer Volunteer? @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+
+  @@index([state, nextAttemptAt])
+  @@index([enquiryId])
+  @@index([volunteerId])
+}
+
+/// One row (id "default") holding the staff alert mailbox chosen in Settings.
+/// Without a row, the primary label in CKSI_NOTIFICATION_RECIPIENTS is used.
+model NotificationPreference {
+  id             String   @id @default("default")
+  /// A label from CKSI_NOTIFICATION_RECIPIENTS; the address stays in configuration.
+  recipientLabel String
+  changedById    String
+  changedAt      DateTime @default(now())
+}
+
 model HomepageContent {
   id         String   @id @default(cuid())
   section    String
@@ -451,4 +520,41 @@ enum ReceiptStatus {
   SENT
   FAILED
   SKIPPED
+}
+
+enum EnquirySource {
+  CONTACT_FORM
+  PARTNERSHIP_FORM
+}
+
+enum EnquiryTopic {
+  TESTING
+  COUNSELLING
+  FAMILY_SUPPORT
+  DONATIONS
+  VOLUNTEERING
+  PARTNERSHIPS
+  PRESS
+  GENERAL
+}
+
+enum EnquiryStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum NotificationKind {
+  ENQUIRY_ACKNOWLEDGEMENT
+  ENQUIRY_STAFF_ALERT
+  VOLUNTEER_ACKNOWLEDGEMENT
+  VOLUNTEER_STAFF_ALERT
+}
+
+enum NotificationState {
+  PENDING
+  SENDING
+  ACCEPTED
+  FAILED
+  CANCELLED
 }

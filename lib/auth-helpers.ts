@@ -10,7 +10,7 @@ export type CurrentAdmin = {
   name: string | null;
 };
 
-type AdminCheck =
+export type AdminCheck =
   | { status: "admin"; admin: CurrentAdmin }
   | { status: "anonymous" }
   | { status: "forbidden" };
@@ -19,8 +19,10 @@ type AdminCheck =
  * Resolves the signed-in user's CURRENT authority from the database.
  * The JWT role is only a hint: a demoted or deleted admin keeps a valid
  * token until it expires, so every sensitive check re-reads the user row.
+ * Route handlers use requireAdminAuthAPI(); server actions use requireAdminForAction()
+ * from lib/admin/actions.ts. Both rely on this check.
  */
-async function checkAdmin(): Promise<AdminCheck> {
+export async function checkAdmin(): Promise<AdminCheck> {
   const session = await getSession();
   const userId = session?.user?.id;
 

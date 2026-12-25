@@ -12,7 +12,7 @@ vi.mock("@/lib/prisma", () => ({
     donation: {
       findMany: vi.fn(),
       count: vi.fn(),
-      aggregate: vi.fn(),
+      groupBy: vi.fn(),
     },
   },
 }));
@@ -101,28 +101,23 @@ describe("GET /api/donations/list", () => {
         amount: 2500,
         amountMinor: BigInt(250000),
         currency: "NGN",
-        provider: "PAYSTACK",
-        method: null,
-        receiptRequested: false,
-        confirmedAt: null,
+        provider: "BACHS",
+        method: "NGN_CARD",
+        confirmedAt: new Date("2026-01-01T00:00:00.000Z"),
         status: "COMPLETED",
         donationType: "ONE_TIME",
         paymentReference: "ref_123",
-        paystackReference: "ps_ref_123",
         campaignId: null,
         isAnonymous: false,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+        paymentAttempts: [{ environment: "LIVE", status: "SUCCEEDED" }],
       },
-    ]);
-    vi.mocked(prisma.donation.count).mockResolvedValue(1);
-    vi.mocked(prisma.donation.aggregate).mockResolvedValue({
-      _sum: { amount: 2500 },
-      _avg: { amount: null },
-      _count: { amount: 0, _all: 0 },
-      _min: { amount: null },
-      _max: { amount: null },
-    });
+    ] as never);
+    vi.mocked(prisma.donation.count).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    vi.mocked(prisma.donation.groupBy).mockResolvedValue([
+      { currency: "NGN", _count: { _all: 1 }, _sum: { amountMinor: BigInt(250000) } },
+      { currency: "USD", _count: { _all: 2 }, _sum: { amountMinor: BigInt(7500) } },
+    ] as never);
 
     const response = await GET(
       createRouteRequest("/api/donations/list", {
@@ -136,26 +131,55 @@ describe("GET /api/donations/list", () => {
 
     const body = await expectAdminJsonSuccess<{
       success: true;
-      data: Array<{ id: string }>;
-      meta: { total: number; total_raised: number; page: number };
+      data: Array<{ id: string; amountExact: string; classification: string; environment: string }>;
+      meta: Record<string, unknown>;
     }>(response);
 
     expect(body.data).toHaveLength(1);
-    expect(body.data[0]?.id).toBe("donation_123");
+    expect(body.data[0]).toMatchObject({ id: "donation_123", amountExact: "2500.00", classification: "confirmed", environment: "Live" });
     expect(body.meta).toEqual({
       total: 1,
-      total_raised: 2500,
       page: 1,
+      pageSize: 2,
+      pageCount: 1,
+      confirmedTotals: [
+        { currency: "NGN", count: 1, amountMinor: "250000", amount: "2500.00", formatted: "₦2,500.00" },
+        { currency: "USD", count: 2, amountMinor: "7500", amount: "75.00", formatted: "$75.00" },
+      ],
+      needsReconciliation: 0,
     });
-    expect(prisma.donation.findMany).toHaveBeenCalledWith({
-      where: { status: "COMPLETED" },
-      orderBy: { createdAt: "desc" },
-      take: 2,
-      skip: 0,
-    });
+    expect(prisma.donation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { AND: [{ status: "COMPLETED" }] },
+        take: 2,
+        skip: 0,
+      })
+    );
     expect(metrics.collect).toHaveBeenCalledTimes(2);
     expect(logger.info).toHaveBeenCalledWith("Admin accessed donation list", {
       count: 1,
     });
+  });
+
+  it("rejects an invalid filter with 400 before querying", async () => {
+    mockSession(adminSession);
+    mockCurrentRole(vi.mocked(prisma.user.findUnique), "ADMIN");
+
+    const response = await GET(createRouteRequest("/api/donations/list", { query: { currency: "EUR" } }));
+
+    expect(response.status).toBe(400);
+    expect(prisma.donation.findMany).not.toHaveBeenCalled();
+  });
+
+  it("does not report a database failure as empty data", async () => {
+    mockSession(adminSession);
+    mockCurrentRole(vi.mocked(prisma.user.findUnique), "ADMIN");
+    vi.mocked(prisma.donation.count).mockRejectedValue(new Error("connection lost"));
+    vi.mocked(prisma.donation.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.donation.groupBy).mockResolvedValue([] as never);
+
+    const response = await GET(createRouteRequest("/api/donations/list"));
+
+    expect(response.status).toBe(500);
   });
 });

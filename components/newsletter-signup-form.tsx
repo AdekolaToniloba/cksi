@@ -22,7 +22,7 @@ export function NewsletterSignupForm() {
       const response = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, source: "footer" }),
+        body: JSON.stringify({ email, source: "directory" }),
       });
       const result: { success?: boolean; message?: string } = await response
         .json()
