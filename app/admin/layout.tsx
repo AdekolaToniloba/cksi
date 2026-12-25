@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Providers } from "@/components/providers/session-provider";
+import { ServerSlot } from "@/components/layout/server-slot";
 import { LayoutDashboard, Inbox, Users, HandCoins, LineChart, Settings, Menu, LogOut } from "lucide-react";
 
 // Only screens that work are listed. Public content (homepage, events,
@@ -164,7 +165,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
         {/* Page Content */}
         <main className="py-6">
-          <div className="px-4 sm:px-6 lg:px-8">{children}</div>
+          <div className="px-4 sm:px-6 lg:px-8">
+            <ServerSlot>{children}</ServerSlot>
+          </div>
         </main>
       </div>
     </div>
