@@ -242,6 +242,11 @@ async function run() {
         }
       });
       await Promise.all([s("Network.enable"), s("Page.enable"), s("Runtime.enable"), s("Log.enable"), s("Page.setLifecycleEventsEnabled", { enabled: true })]);
+      // Tabs share the profile's HTTP cache. A tab closed while one of its requests
+      // was still running (a Next.js <Link> prefetch started after the page went
+      // idle) can leave that URL's cache entry locked, and the next check that
+      // requests it never goes idle. Every check is a cold, first-visit load.
+      await s("Network.setCacheDisabled", { cacheDisabled: true });
       await s("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
       // Every tab behaves as the focused one (timers, focus events, requestAnimationFrame).
       await s("Emulation.setFocusEmulationEnabled", { enabled: true });
