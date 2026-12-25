@@ -13,8 +13,11 @@ let base: string;
 
 // Git variables inherited from a caller (a hook, say) could point these commands at
 // the developer's own repository or index; drop them all and never sign commits.
-const cleanEnv = (): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+function cleanEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete env[key];
+  return env;
+}
 
 function git(...args: string[]) {
   const result = spawnSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8", env: cleanEnv() });
