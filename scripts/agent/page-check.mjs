@@ -81,6 +81,10 @@ function findChrome() {
   if (existsSync(pw)) {
     for (const dir of readdirSync(pw).filter((d) => d.startsWith("chromium")).sort().reverse()) {
       candidates.push(
+        join(pw, dir, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-linux64/chrome"),
         join(pw, dir, "chrome-mac/Chromium.app/Contents/MacOS/Chromium"),
         join(pw, dir, "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"),
         join(pw, dir, "chrome-linux/chrome"),
@@ -151,7 +155,13 @@ const chrome = spawn(findChrome(), [
 const chromeExited = new Promise((resolve) => chrome.once("exit", resolve));
 let ws = null;
 async function shutdown() {
-  try { ws?.close(); } catch { /* already closed */ }
+  if (ws) {
+    // Closing on purpose: stop the socket handlers from failing commands nobody waits for any more.
+    ws.onclose = null;
+    ws.onerror = null;
+    ws.onmessage = null;
+    try { ws.close(); } catch { /* already closed */ }
+  }
   if (chrome.exitCode === null && chrome.signalCode === null) {
     chrome.kill();
     const forced = setTimeout(() => chrome.kill("SIGKILL"), 3000);
@@ -162,6 +172,13 @@ async function shutdown() {
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* leave it to the OS temp cleaner */ }
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { void shutdown().finally(() => process.exit(130)); });
+// Any unexpected crash still stops Chrome and removes its profile.
+for (const event of ["uncaughtException", "unhandledRejection"]) {
+  process.once(event, (error) => {
+    console.error(`page-check: ${error?.message ?? error}`);
+    void shutdown().finally(() => process.exit(1));
+  });
+}
 
 let exitCode = 1;
 try {
@@ -174,6 +191,10 @@ try {
 process.exit(exitCode);
 
 // ---- minimal CDP client (flattened sessions over one browser socket) ----
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 async function run() {
   const wsUrl = await new Promise((resolve, reject) => {
     let buf = "";
@@ -191,12 +212,17 @@ async function run() {
     if (d.id && pending.has(d.id)) { const { resolve, reject } = pending.get(d.id); pending.delete(d.id); if (d.error) reject(new Error(d.error.message)); else resolve(d.result); }
     else if (d.method && d.sessionId && listeners.has(d.sessionId)) listeners.get(d.sessionId)(d.method, d.params);
   };
+  // A closed or broken socket fails every command still waiting, so nothing hangs on a dead browser.
+  const failPending = (why) => { for (const { reject } of pending.values()) reject(new Error(why)); pending.clear(); };
+  ws.onclose = () => failPending("browser connection closed");
+  ws.onerror = () => failPending("browser connection failed");
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    if (ws.readyState !== WebSocket.OPEN) { reject(new Error("browser connection closed")); return; }
     const id = ++seq; pending.set(id, { resolve, reject });
     ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
+  const within = (promise, ms) => Promise.race([promise, sleep(ms).then(() => { throw new Error(`no reply in ${ms} ms`); })]);
 
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const isSignIn = (url) => /\/(admin\/)?login(\/|$|\?)|\/api\/auth\/signin/.test(new URL(url).pathname + new URL(url).search);
 
   async function check(path, width) {
@@ -213,11 +239,12 @@ async function run() {
     const documents = new Map();
     let idle;
     const idleP = new Promise((r) => (idle = r));
-    const ignoredLogUrl = (url) => {
-      if (!url) return false;
-      const u = new URL(url, opts.base);
-      // The document's own status is reported separately; Chrome requests /favicon.ico by itself.
-      return url === documents.get(loaderId)?.url || u.pathname === "/favicon.ico";
+    // Skips only two network diagnostics: the document's own HTTP status (reported as the
+    // status) and Chrome's implicit /favicon.ico request. Other errors on the document URL,
+    // such as blocked scripts, still count.
+    const ignoredLogEntry = (entry) => {
+      if (entry.source !== "network" || !entry.url) return false;
+      return entry.url === documents.get(loaderId)?.url || new URL(entry.url, opts.base).pathname === "/favicon.ico";
     };
     const settleIfIdle = () => { if (loaderId && idleLoaders.has(`${frameId}:${loaderId}`)) idle(); };
     const work = (async () => {
@@ -236,7 +263,7 @@ async function run() {
           result.errors.push(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text);
         } else if (method === "Runtime.consoleAPICalled" && p.type === "error") {
           result.errors.push(p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-        } else if (method === "Log.entryAdded" && p.entry.level === "error" && !ignoredLogUrl(p.entry.url)) {
+        } else if (method === "Log.entryAdded" && p.entry.level === "error" && !ignoredLogEntry(p.entry)) {
           // Browser-generated errors: failed subresources, CSP violations and the like.
           result.errors.push(`${p.entry.source}: ${p.entry.text}${p.entry.url ? ` (${p.entry.url})` : ""}`.slice(0, 200));
         } else if (method === "Page.lifecycleEvent" && p.name === "networkIdle") {
@@ -257,10 +284,12 @@ async function run() {
       await idleP;
       await sleep(opts.settle);
       const ev = await s("Runtime.evaluate", {
-        expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }))",
+        expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, href: location.href }))",
         awaitPromise: true, returnByValue: true,
       });
       const m = ev.result.value || { w: 0, h: 900 };
+      // Client-side redirects (router.push) change the URL without a new document response.
+      if (m.href) result.settledUrl = m.href;
       // Compare with the requested width: mobile emulation can widen innerWidth to fit overflowing content.
       result.overflow = m.w > width + 1;
       if (opts.shots) {
@@ -285,7 +314,7 @@ async function run() {
       clearTimeout(timer);
       work.catch(() => {});
       if (sessionId) listeners.delete(sessionId);
-      if (targetId) await send("Target.closeTarget", { targetId }).catch(() => {});
+      if (targetId) await within(send("Target.closeTarget", { targetId }), 2000).catch(() => {});
     }
     const doc = loaderId ? documents.get(loaderId) : null;
     if (doc) {
@@ -293,6 +322,7 @@ async function run() {
       result.finalUrl = doc.url ?? null;
       if (doc.failed) result.errors.unshift(`page did not load: ${doc.failed}`);
     }
+    result.finalUrl = result.settledUrl ?? result.finalUrl;
     if (result.finalUrl && result.finalUrl !== opts.base + path) {
       const requested = new URL(opts.base + path);
       const landed = new URL(result.finalUrl);
