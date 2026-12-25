@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// googleapis is fully mocked: these tests never reach Google.
-const mocks = vi.hoisted(() => ({ batchRunReports: vi.fn(), query: vi.fn(), jwt: vi.fn() }));
-vi.mock("googleapis", () => ({
-  google: {
-    auth: { JWT: class { constructor(options: unknown) { mocks.jwt(options); } } },
-    analyticsdata: () => ({ properties: { batchRunReports: mocks.batchRunReports } }),
-    searchconsole: () => ({ searchanalytics: { query: mocks.query } }),
-  },
+// The Google client packages are fully mocked: these tests never reach Google.
+const mocks = vi.hoisted(() => ({
+  batchRunReports: vi.fn(),
+  query: vi.fn(),
+  jwt: vi.fn(),
+  JWT: class { constructor(options: unknown) { mocks.jwt(options); } },
+}));
+vi.mock("@googleapis/analyticsdata", () => ({
+  auth: { JWT: mocks.JWT },
+  analyticsdata: () => ({ properties: { batchRunReports: mocks.batchRunReports } }),
+}));
+vi.mock("@googleapis/searchconsole", () => ({
+  auth: { JWT: mocks.JWT },
+  searchconsole: () => ({ searchanalytics: { query: mocks.query } }),
 }));
 
 import { loadTrafficReport, ga4Requests } from "@/lib/insights/ga4";

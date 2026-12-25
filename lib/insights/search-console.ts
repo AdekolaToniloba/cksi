@@ -6,7 +6,7 @@
 // without dimensions, never from adding up top rows or averaging daily
 // positions. Search terms are not requested.
 import "server-only";
-import { google, type searchconsole_v1 } from "googleapis";
+import { auth as googleAuth, searchconsole, type searchconsole_v1 } from "@googleapis/searchconsole";
 import { addDays, type TrendPeriod } from "@/lib/admin/time";
 import { reportablePath } from "@/lib/insights/paths";
 import { cachedReport, missingSettings, REPORT_TIMEOUT_MS, reportingKey, type ReportResult } from "@/lib/insights/report";
@@ -101,12 +101,12 @@ export async function loadSearchReport(days: TrendPeriod, now: Date = new Date()
 
   // Keyed by period so an outage can fall back to the last good report, which carries its own window dates.
   return cachedReport(`gsc:${siteUrl}:${days}`, async () => {
-    const auth = new google.auth.JWT({
+    const auth = new googleAuth.JWT({
       email: process.env.GA_CLIENT_EMAIL!.trim(),
       key: reportingKey(),
       scopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
     });
-    const client = google.searchconsole({ version: "v1", auth });
+    const client = searchconsole({ version: "v1", auth });
     const queries = searchQueries(windows);
     const run = (requestBody: searchconsole_v1.Schema$SearchAnalyticsQueryRequest) =>
       client.searchanalytics.query({ siteUrl, requestBody }, { timeout: REPORT_TIMEOUT_MS }).then((response) => response.data.rows ?? []);

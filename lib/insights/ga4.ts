@@ -5,7 +5,7 @@
 // property's own time zone. Counts depend on the GTM container forwarding
 // consented page views to this property; see ANALYTICS.md.
 import "server-only";
-import { google, type analyticsdata_v1beta } from "googleapis";
+import { analyticsdata, auth as googleAuth, type analyticsdata_v1beta } from "@googleapis/analyticsdata";
 import type { TrendPeriod } from "@/lib/admin/time";
 import { reportablePath } from "@/lib/insights/paths";
 import { cachedReport, missingSettings, REPORT_TIMEOUT_MS, reportingKey, type ReportResult } from "@/lib/insights/report";
@@ -107,12 +107,12 @@ export async function loadTrafficReport(days: TrendPeriod): Promise<ReportResult
   const propertyId = process.env.GA_PROPERTY_ID!.trim().replace(/^properties\//, "");
 
   return cachedReport(`ga4:${propertyId}:${days}`, async () => {
-    const auth = new google.auth.JWT({
+    const auth = new googleAuth.JWT({
       email: process.env.GA_CLIENT_EMAIL!.trim(),
       key: reportingKey(),
       scopes: ["https://www.googleapis.com/auth/analytics.readonly"],
     });
-    const client = google.analyticsdata({ version: "v1beta", auth });
+    const client = analyticsdata({ version: "v1beta", auth });
     const response = await client.properties.batchRunReports(
       { property: `properties/${propertyId}`, requestBody: { requests: ga4Requests(days) } },
       { timeout: REPORT_TIMEOUT_MS },
