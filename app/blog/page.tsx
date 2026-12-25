@@ -11,11 +11,14 @@ import { StoriesPage } from "@/components/cksi/pages/stories";
 
 const PAGE_SIZE = 12;
 // Unfiltered listing pages are a handful of URLs, so their database results are
-// cached for an hour (historic posts are read-only, see PUBLISHING.md). Search
+// cached for a minute (historic posts are read-only; see PUBLISHING.md). Search
 // and category filters come from the query string and stay uncached: caching
 // them would let any visitor create unlimited cache entries.
-const LISTING_REVALIDATE_SECONDS = 3600;
+const LISTING_REVALIDATE_SECONDS = 60; // withdrawal window in PUBLISHING.md
 const MAX_CACHED_PAGE = 20;
+// Everything the cached query depends on besides the page number, so a change to
+// the curated exclusions or page size never reuses rows cached by an older deployment.
+const LISTING_CACHE_KEY = ["blog-listing-v2", String(PAGE_SIZE), [...CURATED_STORY_SOURCE_SLUGS].sort().join(",")];
 
 type SearchParam = string | string[] | undefined;
 type BlogQuery = { q?: SearchParam; category?: SearchParam; page?: SearchParam };
@@ -89,7 +92,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
   const cacheable = !filtered && page <= MAX_CACHED_PAGE;
   // A failed read throws out of unstable_cache, so failures are never cached.
   const [total, posts]: [number, Row[]] = await (cacheable
-    ? unstable_cache(load, ["blog-listing-v1", String(page)], { revalidate: LISTING_REVALIDATE_SECONDS })()
+    ? unstable_cache(load, LISTING_CACHE_KEY.concat(String(page)), { revalidate: LISTING_REVALIDATE_SECONDS })()
     : load()
   ).catch((error: unknown) => {
     console.error("[blog] could not load published posts", error);

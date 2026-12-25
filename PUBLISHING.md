@@ -106,4 +106,4 @@ Do this only when CKSI asks, for example after consent is withdrawn.
 
 ### A whole historic post or event
 
-Set the post's `status` to `DRAFT`, or the event's `isPublished` to `false`, with a reviewed update. The page then shows the not-found design with noindex. It leaves the sitemap within an hour, because sitemap reads are cached for an hour.
+Set the post's `status` to `DRAFT`, or the event's `isPublished` to `false`, with a reviewed update. Within 60 seconds the page shows the not-found design with noindex and the post leaves the `/blog` listing, because those pages and reads are cached for 60 seconds. It leaves the sitemap within an hour, because sitemap reads are cached for an hour.
