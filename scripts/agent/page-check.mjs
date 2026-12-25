@@ -26,22 +26,29 @@
 //   --login              Sign in with the credentials provider first, using
 //                        PAGE_CHECK_EMAIL / PAGE_CHECK_PASSWORD (local accounts only)
 //
-// Exit code 1 when any page returns >= 400, throws, logs a console error or
-// overflows horizontally. Set CHROME_PATH to use a specific browser.
+// Exit code 1 when any page returns >= 400, redirects to sign-in, throws, logs
+// a console or browser error, overflows horizontally or misses its deadline.
+// Other redirects are reported but allowed. Set CHROME_PATH to use a specific
+// browser.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
 const opts = { base: "http://localhost:3000", widths: [1440, 375], shots: null, full: false, count: [], concurrency: 3, timeout: 15000, settle: 750, login: false };
 const paths = [];
+const usageError = (message) => { console.error(`${message}\n${readUsage()}`); process.exit(2); };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  const next = () => args[++i];
+  const next = () => { const v = args[++i]; if (v === undefined) usageError(`${a} needs a value`); return v; };
   if (a === "--base") opts.base = next().replace(/\/$/, "");
-  else if (a === "--widths") opts.widths = next().split(",").map(Number).filter(Boolean);
+  else if (a === "--widths") {
+    const raw = next().split(",");
+    if (!raw.every((w) => /^[1-9]\d*$/.test(w.trim()))) usageError(`--widths takes positive whole numbers, e.g. 1440,375 (got "${raw.join(",")}")`);
+    opts.widths = raw.map(Number);
+  }
   else if (a === "--shots") opts.shots = next();
   else if (a === "--full") opts.full = true;
   else if (a === "--count") opts.count.push(next());
@@ -50,13 +57,14 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--settle") opts.settle = Math.max(0, Number(next()) || 0);
   else if (a === "--login") opts.login = true;
   else if (a === "-h" || a === "--help") { console.log(readUsage()); process.exit(0); }
+  else if (a.startsWith("--")) usageError(`unknown option ${a}`);
   else paths.push(a.startsWith("/") ? a : `/${a}`);
 }
-if (paths.length === 0) { console.error(readUsage()); process.exit(2); }
+if (paths.length === 0) usageError("no paths given");
 if (opts.shots) mkdirSync(opts.shots, { recursive: true });
 
 function readUsage() {
-  return "usage: node scripts/agent/page-check.mjs [--base url] [--widths 1440,375] [--shots dir] [--full] [--count substr] [--concurrency n] [--settle ms] [--login] <path>...";
+  return "usage: node scripts/agent/page-check.mjs [--base url] [--widths 1440,375] [--shots dir] [--full] [--count substr] [--concurrency n] [--timeout ms] [--settle ms] [--login] <path>...";
 }
 
 function findChrome() {
@@ -84,14 +92,34 @@ function findChrome() {
   return found;
 }
 
+// Keeps each cookie's attributes so Chrome stores it exactly as the server set
+// it (next-auth marks its session and CSRF cookies HttpOnly).
+function parseSetCookie(header) {
+  const [pair, ...attrs] = header.split(";").map((part) => part.trim());
+  const i = pair.indexOf("=");
+  const cookie = { name: pair.slice(0, i), value: pair.slice(i + 1), path: "/" };
+  for (const attr of attrs) {
+    const [key, ...rest] = attr.split("=");
+    const value = rest.join("=");
+    const k = key.toLowerCase();
+    if (k === "httponly") cookie.httpOnly = true;
+    else if (k === "secure") cookie.secure = true;
+    else if (k === "path") cookie.path = value || "/";
+    else if (k === "samesite") cookie.sameSite = { strict: "Strict", lax: "Lax", none: "None" }[value.toLowerCase()];
+    else if (k === "max-age") cookie.expires = Date.now() / 1000 + Number(value);
+    else if (k === "expires") cookie.expires = Date.parse(value) / 1000;
+  }
+  return cookie;
+}
+
 async function signIn() {
   const email = process.env.PAGE_CHECK_EMAIL;
   const password = process.env.PAGE_CHECK_PASSWORD;
   if (!email || !password) throw new Error("--login needs PAGE_CHECK_EMAIL and PAGE_CHECK_PASSWORD");
   if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(opts.base)) throw new Error("--login is for local servers only");
   const jar = new Map();
-  const keep = (res) => { for (const c of res.headers.getSetCookie()) { const [kv] = c.split(";"); const i = kv.indexOf("="); jar.set(kv.slice(0, i), kv.slice(i + 1)); } };
-  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+  const keep = (res) => { for (const header of res.headers.getSetCookie()) { const c = parseSetCookie(header); jar.set(c.name, c); } };
+  const cookie = () => [...jar.values()].map((c) => `${c.name}=${c.value}`).join("; ");
   let res = await fetch(`${opts.base}/api/auth/csrf`); keep(res);
   const { csrfToken } = await res.json();
   res = await fetch(`${opts.base}/api/auth/callback/credentials`, {
@@ -101,99 +129,194 @@ async function signIn() {
   });
   keep(res);
   if (![...jar.keys()].some((k) => k.includes("session-token"))) throw new Error(`sign-in failed (HTTP ${res.status})`);
-  return jar;
+  return [...jar.values()];
 }
 
-// ---- minimal CDP client (flattened sessions over one browser socket) ----
+// Sign in before Chrome starts, so a failed sign-in leaves nothing running.
+let cookies = null;
+try {
+  cookies = opts.login ? await signIn() : null;
+} catch (error) {
+  console.error(`page-check: ${error.message}`);
+  process.exit(2);
+}
+
+// ---- Chrome, always shut down and its profile removed on the way out ----
+const profile = mkdtempSync(join(tmpdir(), "page-check-"));
 const chrome = spawn(findChrome(), [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run",
   "--no-default-browser-check", "--disable-extensions", "--remote-debugging-port=0",
-  `--user-data-dir=${join(process.env.TMPDIR || "/tmp", `page-check-${process.pid}`)}`, "about:blank",
+  `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
-const wsUrl = await new Promise((resolve, reject) => {
-  let buf = "";
-  const t = setTimeout(() => reject(new Error("Chrome did not start")), 15000);
-  chrome.stderr.on("data", (d) => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });
-  chrome.on("exit", (code) => reject(new Error(`Chrome exited (${code})`)));
-});
-const ws = new WebSocket(wsUrl);
-await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-let seq = 0;
-const pending = new Map();
-const listeners = new Map(); // sessionId -> fn(method, params)
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  if (d.id && pending.has(d.id)) { const { resolve, reject } = pending.get(d.id); pending.delete(d.id); if (d.error) reject(new Error(d.error.message)); else resolve(d.result); }
-  else if (d.method && d.sessionId && listeners.has(d.sessionId)) listeners.get(d.sessionId)(d.method, d.params);
-};
-const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-  const id = ++seq; pending.set(id, { resolve, reject });
-  ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
-
-const cookies = opts.login ? await signIn() : null;
-
-async function check(path, width) {
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const s = (method, params) => send(method, params, sessionId);
-  const result = { path, width, status: 0, errors: [], counts: Object.fromEntries(opts.count.map((c) => [c, 0])), overflow: false, shot: null };
-  let mainRequest = null;
-  let idle;
-  const idleP = new Promise((r) => (idle = r));
-  listeners.set(sessionId, (method, p) => {
-    if (method === "Network.requestWillBeSent") {
-      if (!mainRequest && p.type === "Document") mainRequest = p.requestId;
-      for (const c of opts.count) if (p.request.url.includes(c)) result.counts[c]++;
-    } else if (method === "Network.responseReceived" && p.requestId === mainRequest) result.status = p.response.status;
-    else if (method === "Network.loadingFailed" && p.requestId === mainRequest) { result.errors.push(`page did not load: ${p.errorText}`); idle(); }
-    else if (method === "Runtime.exceptionThrown") result.errors.push(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text);
-    else if (method === "Runtime.consoleAPICalled" && p.type === "error") result.errors.push(p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-    else if (method === "Page.lifecycleEvent" && p.name === "networkIdle") idle();
-  });
-  try {
-    await Promise.all([s("Network.enable"), s("Page.enable"), s("Runtime.enable"), s("Page.setLifecycleEventsEnabled", { enabled: true })]);
-    await s("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
-    // Reduced motion shows final states at once, so no scroll-to-reveal loop is needed.
-    await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    if (cookies) for (const [name, value] of cookies) await s("Network.setCookie", { name, value, url: opts.base });
-    await s("Page.navigate", { url: opts.base + path });
-    await Promise.race([idleP, new Promise((r) => setTimeout(r, opts.timeout))]);
-    await new Promise((r) => setTimeout(r, opts.settle));
-    const ev = await s("Runtime.evaluate", {
-      expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, iw: innerWidth }))",
-      awaitPromise: true, returnByValue: true,
-    });
-    const m = ev.result.value || { w: 0, h: 900, iw: width };
-    result.overflow = m.w > m.iw + 1;
-    if (opts.shots) {
-      const height = opts.full ? Math.min(m.h, 8000) : 900;
-      const shot = await s("Page.captureScreenshot", { format: "jpeg", quality: 70, captureBeyondViewport: opts.full, clip: { x: 0, y: 0, width, height, scale: 1 } });
-      result.shot = join(opts.shots, `${path.replace(/^\//, "").replace(/[/?=&]/g, "_") || "home"}-${width}.jpg`);
-      writeFileSync(result.shot, Buffer.from(shot.data, "base64"));
-    }
-  } catch (error) {
-    result.errors.push(`check failed: ${error.message}`);
-  } finally {
-    listeners.delete(sessionId);
-    await send("Target.closeTarget", { targetId }).catch(() => {});
+const chromeExited = new Promise((resolve) => chrome.once("exit", resolve));
+let ws = null;
+async function shutdown() {
+  try { ws?.close(); } catch { /* already closed */ }
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    chrome.kill();
+    const forced = setTimeout(() => chrome.kill("SIGKILL"), 3000);
+    await chromeExited;
+    clearTimeout(forced);
   }
-  return result;
+  // Chrome's helper processes can still be writing as it exits; retry briefly.
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* leave it to the OS temp cleaner */ }
 }
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { void shutdown().finally(() => process.exit(130)); });
 
-const jobs = paths.flatMap((p) => opts.widths.map((w) => [p, w]));
-const results = [];
-let next = 0;
-await Promise.all(Array.from({ length: Math.min(opts.concurrency, jobs.length) }, async () => {
-  while (next < jobs.length) {
-    const [p, w] = jobs[next++];
-    const r = await check(p, w);
-    results.push(r);
-    const counts = Object.entries(r.counts).map(([k, v]) => ` count[${k}]=${v}`).join("");
-    console.log(`${r.status || "ERR"} ${r.path} @${r.width} errors=${r.errors.length}${r.overflow ? " OVERFLOW" : ""}${counts}${r.shot ? ` shot=${r.shot}` : ""}`);
-    for (const e of r.errors.slice(0, 3)) console.log(`    ${e}`);
+let exitCode = 1;
+try {
+  exitCode = await run();
+} catch (error) {
+  console.error(`page-check: ${error.message}`);
+} finally {
+  await shutdown();
+}
+process.exit(exitCode);
+
+// ---- minimal CDP client (flattened sessions over one browser socket) ----
+async function run() {
+  const wsUrl = await new Promise((resolve, reject) => {
+    let buf = "";
+    const t = setTimeout(() => reject(new Error("Chrome did not start")), 15000);
+    chrome.stderr.on("data", (d) => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });
+    chrome.once("exit", (code) => reject(new Error(`Chrome exited (${code})`)));
+  });
+  ws = new WebSocket(wsUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let seq = 0;
+  const pending = new Map();
+  const listeners = new Map(); // sessionId -> fn(method, params)
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending.has(d.id)) { const { resolve, reject } = pending.get(d.id); pending.delete(d.id); if (d.error) reject(new Error(d.error.message)); else resolve(d.result); }
+    else if (d.method && d.sessionId && listeners.has(d.sessionId)) listeners.get(d.sessionId)(d.method, d.params);
+  };
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++seq; pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isSignIn = (url) => /\/(admin\/)?login(\/|$|\?)|\/api\/auth\/signin/.test(new URL(url).pathname + new URL(url).search);
+
+  async function check(path, width) {
+    const result = { path, width, status: 0, finalUrl: null, errors: [], counts: Object.fromEntries(opts.count.map((c) => [c, 0])), overflow: false, shot: null };
+    let targetId = null;
+    let sessionId = null;
+    let timer;
+    const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${opts.timeout} ms`)), opts.timeout); });
+    // The navigation's loaderId is also the requestId of its document request.
+    let loaderId = null;
+    let frameId = null;
+    const idleLoaders = new Set();
+    // Document responses and failures by requestId: they can arrive before Page.navigate returns the loaderId.
+    const documents = new Map();
+    let idle;
+    const idleP = new Promise((r) => (idle = r));
+    const ignoredLogUrl = (url) => {
+      if (!url) return false;
+      const u = new URL(url, opts.base);
+      // The document's own status is reported separately; Chrome requests /favicon.ico by itself.
+      return url === documents.get(loaderId)?.url || u.pathname === "/favicon.ico";
+    };
+    const settleIfIdle = () => { if (loaderId && idleLoaders.has(`${frameId}:${loaderId}`)) idle(); };
+    const work = (async () => {
+      ({ targetId } = await send("Target.createTarget", { url: "about:blank" }));
+      ({ sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }));
+      const s = (method, params) => send(method, params, sessionId);
+      listeners.set(sessionId, (method, p) => {
+        if (method === "Network.requestWillBeSent") {
+          for (const c of opts.count) if (p.request.url.includes(c)) result.counts[c]++;
+        } else if (method === "Network.responseReceived" && p.type === "Document") {
+          documents.set(p.requestId, { ...documents.get(p.requestId), status: p.response.status, url: p.response.url });
+        } else if (method === "Network.loadingFailed" && p.type === "Document") {
+          documents.set(p.requestId, { ...documents.get(p.requestId), failed: p.errorText });
+          if (p.requestId === loaderId) idle();
+        } else if (method === "Runtime.exceptionThrown") {
+          result.errors.push(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text);
+        } else if (method === "Runtime.consoleAPICalled" && p.type === "error") {
+          result.errors.push(p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
+        } else if (method === "Log.entryAdded" && p.entry.level === "error" && !ignoredLogUrl(p.entry.url)) {
+          // Browser-generated errors: failed subresources, CSP violations and the like.
+          result.errors.push(`${p.entry.source}: ${p.entry.text}${p.entry.url ? ` (${p.entry.url})` : ""}`.slice(0, 200));
+        } else if (method === "Page.lifecycleEvent" && p.name === "networkIdle") {
+          idleLoaders.add(`${p.frameId}:${p.loaderId}`);
+          settleIfIdle();
+        }
+      });
+      await Promise.all([s("Network.enable"), s("Page.enable"), s("Runtime.enable"), s("Log.enable"), s("Page.setLifecycleEventsEnabled", { enabled: true })]);
+      await s("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+      // Reduced motion shows final states at once, so no scroll-to-reveal loop is needed.
+      await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      if (cookies) for (const c of cookies) await s("Network.setCookie", { ...c, url: opts.base });
+      const nav = await s("Page.navigate", { url: opts.base + path });
+      if (nav.errorText) throw new Error(`navigation failed: ${nav.errorText}`);
+      ({ loaderId, frameId } = nav);
+      if (documents.get(loaderId)?.failed) idle();
+      settleIfIdle();
+      await idleP;
+      await sleep(opts.settle);
+      const ev = await s("Runtime.evaluate", {
+        expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }))",
+        awaitPromise: true, returnByValue: true,
+      });
+      const m = ev.result.value || { w: 0, h: 900 };
+      // Compare with the requested width: mobile emulation can widen innerWidth to fit overflowing content.
+      result.overflow = m.w > width + 1;
+      if (opts.shots) {
+        const height = opts.full ? Math.min(m.h, 8000) : 900;
+        if (opts.full) {
+          // captureBeyondViewport does not fetch lazy images; load those in range first.
+          await s("Runtime.evaluate", {
+            expression: `Promise.all([...document.images].filter((img) => img.getBoundingClientRect().top < ${height}).map((img) => { img.loading = "eager"; return img.decode().catch(() => {}); }))`,
+            awaitPromise: true,
+          });
+        }
+        const shot = await s("Page.captureScreenshot", { format: "jpeg", quality: 70, captureBeyondViewport: opts.full, clip: { x: 0, y: 0, width, height, scale: 1 } });
+        result.shot = join(opts.shots, `${path.replace(/^\//, "").replace(/[/?=&]/g, "_") || "home"}-${width}.jpg`);
+        writeFileSync(result.shot, Buffer.from(shot.data, "base64"));
+      }
+    })();
+    try {
+      await Promise.race([work, deadline]);
+    } catch (error) {
+      result.errors.push(`check failed: ${error.message}`);
+    } finally {
+      clearTimeout(timer);
+      work.catch(() => {});
+      if (sessionId) listeners.delete(sessionId);
+      if (targetId) await send("Target.closeTarget", { targetId }).catch(() => {});
+    }
+    const doc = loaderId ? documents.get(loaderId) : null;
+    if (doc) {
+      result.status = doc.status ?? 0;
+      result.finalUrl = doc.url ?? null;
+      if (doc.failed) result.errors.unshift(`page did not load: ${doc.failed}`);
+    }
+    if (result.finalUrl && result.finalUrl !== opts.base + path) {
+      const requested = new URL(opts.base + path);
+      const landed = new URL(result.finalUrl);
+      if (landed.pathname + landed.search !== requested.pathname + requested.search) {
+        result.redirectedTo = landed.pathname + landed.search;
+        if (isSignIn(result.finalUrl) && !isSignIn(requested.href)) result.errors.push(`redirected to sign-in (${result.redirectedTo}); use --login`);
+      }
+    }
+    return result;
   }
-}));
-ws.close();
-chrome.kill();
-process.exit(results.some((r) => !r.status || r.status >= 400 || r.errors.length || r.overflow) ? 1 : 0);
+
+  const jobs = paths.flatMap((p) => opts.widths.map((w) => [p, w]));
+  const results = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(opts.concurrency, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const [p, w] = jobs[next++];
+      const r = await check(p, w);
+      results.push(r);
+      const counts = Object.entries(r.counts).map(([k, v]) => ` count[${k}]=${v}`).join("");
+      const moved = r.redirectedTo ? ` -> ${r.redirectedTo}` : "";
+      console.log(`${r.status || "ERR"} ${r.path}${moved} @${r.width} errors=${r.errors.length}${r.overflow ? " OVERFLOW" : ""}${counts}${r.shot ? ` shot=${r.shot}` : ""}`);
+      for (const e of r.errors.slice(0, 3)) console.log(`    ${e}`);
+    }
+  }));
+  return results.some((r) => !r.status || r.status >= 400 || r.errors.length || r.overflow) ? 1 : 0;
+}
