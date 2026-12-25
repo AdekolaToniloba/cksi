@@ -52,6 +52,7 @@ export function parseArgs(args) {
 export function parseSetCookie(header) {
   const [pair, ...attrs] = header.split(";").map((part) => part.trim());
   const i = pair.indexOf("=");
+  /** @type {{ name: string, value: string, path: string, httpOnly?: boolean, secure?: boolean, sameSite?: "Strict" | "Lax" | "None", expires?: number }} */
   const cookie = { name: pair.slice(0, i), value: pair.slice(i + 1), path: "/" };
   for (const attr of attrs) {
     const [key, ...rest] = attr.split("=");
