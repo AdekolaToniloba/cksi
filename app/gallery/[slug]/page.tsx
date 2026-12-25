@@ -6,6 +6,14 @@ import { generateMetadata as createMetadata, siteUrl } from "@/lib/seo";
 import { StructuredData } from "@/components/seo/structured-data";
 import { EventLayout } from "@/components/cksi/event-layout";
 
+// The event data is already cached for 60 seconds (lib/gallery.ts); cache the
+// rendered page for the same time instead of rendering it on every view. No
+// paths are built at build time, so builds still need no database.
+export const revalidate = 60;
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
 interface Props {
   params: Promise<{ slug: string }>;
 }

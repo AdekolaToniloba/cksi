@@ -2,6 +2,7 @@
 // ?q= / ?category= and paginated by ?page=.
 import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { blogIndexMetadata } from "@/lib/public-seo";
 import { CURATED_STORIES, CURATED_STORY_SOURCE_SLUGS, type StoryKey } from "@/components/cksi/designed-content";
@@ -9,6 +10,12 @@ import { StoryFeature } from "@/components/cksi/story-feature";
 import { StoriesPage } from "@/components/cksi/pages/stories";
 
 const PAGE_SIZE = 12;
+// Unfiltered listing pages are a handful of URLs, so their database results are
+// cached for an hour (historic posts are read-only, see PUBLISHING.md). Search
+// and category filters come from the query string and stay uncached: caching
+// them would let any visitor create unlimited cache entries.
+const LISTING_REVALIDATE_SECONDS = 3600;
+const MAX_CACHED_PAGE = 20;
 
 type SearchParam = string | string[] | undefined;
 type BlogQuery = { q?: SearchParam; category?: SearchParam; page?: SearchParam };
@@ -68,16 +75,23 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
 
   let loadFailed = false;
   type Row = { slug: string; title: string; excerpt: string | null; imageUrl: string | null; category: string | null };
-  const [total, posts]: [number, Row[]] = await Promise.all([
-    prisma.blogPost.count({ where }),
-    prisma.blogPost.findMany({
-      where,
-      orderBy: { publishedAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      select: { slug: true, title: true, excerpt: true, imageUrl: true, category: true },
-    }),
-  ]).catch((error: unknown) => {
+  const load = (): Promise<[number, Row[]]> =>
+    Promise.all([
+      prisma.blogPost.count({ where }),
+      prisma.blogPost.findMany({
+        where,
+        orderBy: { publishedAt: "desc" },
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        select: { slug: true, title: true, excerpt: true, imageUrl: true, category: true },
+      }),
+    ]);
+  const cacheable = !filtered && page <= MAX_CACHED_PAGE;
+  // A failed read throws out of unstable_cache, so failures are never cached.
+  const [total, posts]: [number, Row[]] = await (cacheable
+    ? unstable_cache(load, ["blog-listing-v1", String(page)], { revalidate: LISTING_REVALIDATE_SECONDS })()
+    : load()
+  ).catch((error: unknown) => {
     console.error("[blog] could not load published posts", error);
     loadFailed = true;
     return [0, []] as [number, Row[]];

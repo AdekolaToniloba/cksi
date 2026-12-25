@@ -9,6 +9,15 @@ import { articleMetadata } from "@/lib/public-seo";
 import { StructuredData } from "@/components/seo/structured-data";
 import { ArticleLayout } from "@/components/cksi/article-layout";
 
+// Historic database posts are read-only (PUBLISHING.md). Render each post on
+// its first request and reuse it for an hour instead of querying the database
+// and sanitising the HTML on every view. No paths are built at build time, so
+// builds still need no database.
+export const revalidate = 3600;
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
 const getPost = cache((slug: string) =>
   prisma.blogPost.findUnique({
     where: { slug },
