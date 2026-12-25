@@ -86,6 +86,8 @@ const profile = mkdtempSync(join(tmpdir(), "page-check-"));
 const chrome = spawn(chromePath, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run",
   "--no-default-browser-check", "--disable-extensions", "--remote-debugging-port=0",
+  // Tabs checked in parallel are background tabs; without these Chrome delays their timers.
+  "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
   `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
 const chromeExited = new Promise((resolve) => chrome.once("exit", resolve));
@@ -210,6 +212,8 @@ async function run() {
       });
       await Promise.all([s("Network.enable"), s("Page.enable"), s("Runtime.enable"), s("Log.enable"), s("Page.setLifecycleEventsEnabled", { enabled: true })]);
       await s("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+      // Every tab behaves as the focused one (timers, focus events, requestAnimationFrame).
+      await s("Emulation.setFocusEmulationEnabled", { enabled: true });
       // Reduced motion shows final states at once, so no scroll-to-reveal loop is needed.
       await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       if (cookies) for (const c of cookies) await s("Network.setCookie", { ...c, url: opts.base });
