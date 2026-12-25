@@ -14,13 +14,11 @@ const googleSheetsMock = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("googleapis", () => ({
-  google: {
-    auth: {
-      GoogleAuth: googleSheetsMock.GoogleAuth,
-    },
-    sheets: googleSheetsMock.sheets,
+vi.mock("@googleapis/sheets", () => ({
+  auth: {
+    GoogleAuth: googleSheetsMock.GoogleAuth,
   },
+  sheets: googleSheetsMock.sheets,
 }));
 
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({

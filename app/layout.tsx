@@ -7,7 +7,6 @@ import "./globals.css";
 import { Toast } from "@/components/ui/toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { GlobalAlertDialog } from "@/components/global-alert-dialog";
-import { Providers } from "@/components/providers/session-provider";
 import { CookieProvider } from "@/components/cookies/CookieProvider";
 import { MainLayout } from "@/components/layout/main-layout"; // Import the new component
 import { SiteHeader } from "@/components/cksi/site-header";
@@ -60,23 +59,20 @@ export default function RootLayout({
   return (
     <html lang="en-NG" suppressHydrationWarning className={`${dmSerif.variable} ${jakarta.variable}`}>
       <body className="font-sans bg-cksi-warm text-cksi-dark antialiased">
-        <Providers>
-          <CookieProvider gtmId={process.env.NEXT_PUBLIC_GTM_ID}>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="light"
-              enableSystem
-              disableTransitionOnChange
-            >
-              {/* Replace direct Navbar/Main/Footer with the conditional wrapper */}
-              <MainLayout header={<SiteHeader />} footer={<SiteFooter />}>{children}</MainLayout>
+        <CookieProvider gtmId={process.env.NEXT_PUBLIC_GTM_ID}>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="light"
+            enableSystem
+            disableTransitionOnChange
+          >
+            {/* Replace direct Navbar/Main/Footer with the conditional wrapper */}
+            <MainLayout header={<SiteHeader />} footer={<SiteFooter />}>{children}</MainLayout>
 
-              <GlobalAlertDialog />
-              <Toast />
-            </ThemeProvider>
-          </CookieProvider>
-
-        </Providers>
+            <GlobalAlertDialog />
+            <Toast />
+          </ThemeProvider>
+        </CookieProvider>
       </body>
     </html>
   );

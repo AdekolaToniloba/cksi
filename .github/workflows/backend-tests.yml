@@ -2,10 +2,20 @@ name: CI
 
 on:
   pull_request:
+    # Documentation-only changes cannot break the checks below.
+    paths-ignore:
+      - "**/*.md"
   push:
     branches:
       - dev
       - main
+    paths-ignore:
+      - "**/*.md"
+
+# A newer push to the same branch or pull request makes an older run moot.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -46,7 +56,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Generate Prisma client
         run: npx prisma generate
@@ -63,5 +73,18 @@ jobs:
       - name: Run tests with coverage thresholds
         run: npm run test:coverage
 
+      # Reuses webpack's compilation cache between runs; a cold build was 88 s.
+      - name: Restore Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'hooks/**', 'types/**', 'styles/**', '*.config.*', 'tsconfig.json') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      # The Prisma client was generated above and the Lint step already ran
+      # `eslint .`, so call next build directly: `npm run build` would generate
+      # the client again and next build would lint again. Type checking still
+      # runs inside next build (RULES.md forbids turning it off in config).
       - name: Build
-        run: npm run build
+        run: npx next build --no-lint
