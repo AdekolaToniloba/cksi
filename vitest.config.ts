@@ -28,7 +28,8 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      reporter: ["text", "json-summary", "html"],
+      // The HTML report is for local browsing; CI only needs the table and summary.
+      reporter: process.env.CI ? ["text", "json-summary"] : ["text", "json-summary", "html"],
       reportsDirectory: "./coverage",
       // Measure every backend source file, not only the ones tests happen to load.
       include: ["app/api/**/*.ts", "lib/**/*.ts", "actions/**/*.ts", "middleware.ts"],
