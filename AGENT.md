@@ -41,6 +41,33 @@
 - package.json (ask before adding dependencies)
 
 ## After Each Task
-- Run the dev server and confirm no build errors
-- Check mobile layout at 375px viewport
-- Confirm fonts are loading from next/font/google
+Check from the cheapest step up, and stop at the first failure:
+
+1. `npm run typecheck` (incremental: repeat runs take about half as long)
+2. `npx eslint <changed files>`, not the whole repo
+3. `npx vitest run <related test files>`; the full suite only before a pull request
+4. UI changes only: check the pages you touched with the page checker
+   (below), including mobile at 375px. Confirm fonts load from
+   next/font/google.
+5. `npm run build` once, before opening the pull request, not after every edit
+
+## Compute Budget
+Past sessions spent most of their tool time on repeated builds and
+throwaway screenshot scripts, not on the work itself.
+
+- One server at a time. Start `npm run dev` only for UI work, reuse it
+  between edits, and stop it when you finish.
+- Check pages with `npm run check:pages -- /path [/path ...]`. It drives one
+  headless Chrome, reports status, console errors and horizontal overflow
+  at 1440px and 375px, and exits 1 on any problem. Add
+  `--widths 375,768,1024,1440` for a full responsive pass.
+- Read the text report first. Add `--shots <dir>` only for the pages you
+  need to see, and re-shoot only pages you changed. Use `--full` only when
+  the layout below the fold matters.
+- Don't write new Playwright or screenshot scripts, fixed sleeps or
+  per-page browser launches; extend `scripts/agent/page-check.mjs` instead.
+- Before reading a screenshot, shrink it (`sips -Z 1200 <file>` on macOS).
+  Don't re-read an image you have already seen.
+- Don't copy the repository to build it in isolation; use a git worktree.
+- Don't commit large media you didn't mean to add: `public/cksi` is
+  already 64 MB, and big pushes time out.
