@@ -57,7 +57,8 @@ throwaway screenshot scripts, not on the work itself.
 
 - One server at a time. Start `npm run dev` only for UI work, reuse it
   between edits, and stop it when you finish.
-- Check pages with `npm run check:pages -- /path [/path ...]`. It drives one
+- Check pages with `npm run -s check:pages -- /path [/path ...]` (`-s` stops
+  npm echoing the command, which would print any query values in full). It drives one
   headless Chrome, reports status, console errors and horizontal overflow
   at 1440px and 375px, and exits 1 on any problem. Add
   `--widths 375,768,1024,1440` for a full responsive pass.

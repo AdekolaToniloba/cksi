@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { USAGE, UsageError, classifyRedirect, displayPath, exitCode, findChrome, parseArgs, parseSetCookie, screenshotName } from "./page-check-lib.mjs";
+import { USAGE, UsageError, classifyRedirect, displayPath, exitCode, findChrome, parseArgs, parseSetCookie, redactText, screenshotName } from "./page-check-lib.mjs";
 
 let opts;
 let paths;
@@ -187,6 +187,18 @@ async function run() {
     const isMainFrame = (frameId) => !mainFrameId || frameId === mainFrameId;
     // Browser log entries are judged once the final main document is known (see below).
     const logEntries = [];
+    // Requests in flight, so a fetch started during the settle wait is waited for too.
+    // Long-lived streams never finish and are left out.
+    const inFlight = new Set();
+    let quietChanged = null;
+    const noteFlight = () => { quietChanged?.(); quietChanged = null; };
+    const waitQuiet = async () => {
+      for (;;) {
+        while (inFlight.size > 0) await new Promise((r) => (quietChanged = r));
+        await sleep(500);
+        if (inFlight.size === 0) return;
+      }
+    };
     const work = (async () => {
       ({ targetId } = await send("Target.createTarget", { url: "about:blank" }));
       if (cancelled) {
@@ -199,11 +211,17 @@ async function run() {
       listeners.set(sessionId, (method, p) => {
         if (method === "Network.requestWillBeSent") {
           for (const c of opts.count) if (p.request.url.includes(c)) result.counts[c]++;
+          if (p.type !== "EventSource" && p.type !== "WebSocket") { inFlight.add(p.requestId); noteFlight(); }
+        } else if (method === "Network.loadingFinished") {
+          inFlight.delete(p.requestId); noteFlight();
         } else if (method === "Network.responseReceived" && p.type === "Document") {
           documents.set(p.requestId, { ...documents.get(p.requestId), status: p.response.status, url: p.response.url });
-        } else if (method === "Network.loadingFailed" && p.type === "Document") {
-          documents.set(p.requestId, { ...documents.get(p.requestId), failed: p.errorText });
-          markIdle(p.requestId);
+        } else if (method === "Network.loadingFailed") {
+          inFlight.delete(p.requestId); noteFlight();
+          if (p.type === "Document") {
+            documents.set(p.requestId, { ...documents.get(p.requestId), failed: p.errorText });
+            markIdle(p.requestId);
+          }
         } else if (method === "Page.frameStartedLoading" && isMainFrame(p.frameId)) {
           navigationPending = true;
         } else if (method === "Page.frameNavigated" && !p.frame.parentId && isMainFrame(p.frame.id)) {
@@ -214,9 +232,9 @@ async function run() {
         } else if (method === "Page.frameStoppedLoading" && isMainFrame(p.frameId)) {
           finishNavigation(); // also ends a navigation that never committed (a 204, a download)
         } else if (method === "Runtime.exceptionThrown") {
-          result.errors.push(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text);
+          result.errors.push(redactText(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text));
         } else if (method === "Runtime.consoleAPICalled" && p.type === "error") {
-          result.errors.push(p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
+          result.errors.push(redactText(p.args.map((a) => a.value ?? a.description ?? "").join(" ")).slice(0, 200));
         } else if (method === "Log.entryAdded" && p.entry.level === "error") {
           logEntries.push(p.entry);
         } else if (method === "Page.lifecycleEvent" && p.name === "networkIdle" && isMainFrame(p.frameId)) {
@@ -243,25 +261,29 @@ async function run() {
         await step(waitIdle(settled));
         await step(sleep(opts.settle));
         await step(waitNavigation());
+        // Requests started during the settle wait (hydration fetches) must finish first.
+        await step(waitQuiet());
       } while (activeLoader !== settled);
-      const ev = await s("Runtime.evaluate", {
+      const measure = async () => (await s("Runtime.evaluate", {
         expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, href: location.href }))",
         awaitPromise: true, returnByValue: true,
-      });
-      const m = ev.result.value || { w: 0, h: 900 };
+      })).result.value || { w: 0, h: 900 };
+      let m = await measure();
+      if (opts.full) {
+        // captureBeyondViewport does not fetch lazy images. Load them all, then measure
+        // again: images without reserved space change the page's size.
+        await s("Runtime.evaluate", {
+          expression: `Promise.all([...document.images].map((img) => { img.loading = "eager"; return img.decode().catch(() => {}); }))`,
+          awaitPromise: true,
+        });
+        m = await measure();
+      }
       // Client-side redirects (router.push) change the URL without a new document response.
       if (m.href) result.finalUrl = m.href;
       // Compare with the requested width: mobile emulation can widen innerWidth to fit overflowing content.
       result.overflow = m.w > width + 1;
       if (opts.shots) {
         const height = opts.full ? Math.min(m.h, 8000) : 900;
-        if (opts.full) {
-          // captureBeyondViewport does not fetch lazy images; load those in range first.
-          await s("Runtime.evaluate", {
-            expression: `Promise.all([...document.images].filter((img) => img.getBoundingClientRect().top < ${height}).map((img) => { img.loading = "eager"; return img.decode().catch(() => {}); }))`,
-            awaitPromise: true,
-          });
-        }
         const shot = await s("Page.captureScreenshot", { format: "jpeg", quality: 70, captureBeyondViewport: opts.full, clip: { x: 0, y: 0, width, height, scale: 1 } });
         result.shot = join(opts.shots, screenshotName(path, width));
         writeFileSync(result.shot, Buffer.from(shot.data, "base64"));
@@ -270,7 +292,7 @@ async function run() {
     try {
       await Promise.race([work, deadline]);
     } catch (error) {
-      result.errors.push(`check failed: ${error.message}`);
+      result.errors.push(`check failed: ${redactText(error.message)}`);
       // Let a cancelled check reach its next step and stop, so it never runs alongside the next job.
       await within(work, 2000).catch(() => {});
     } finally {
@@ -284,7 +306,7 @@ async function run() {
     for (const entry of logEntries) {
       if (entry.source === "network" && entry.networkRequestId && entry.networkRequestId === activeLoader) continue;
       if (entry.source === "network" && entry.url && new URL(entry.url, opts.base).pathname === "/favicon.ico") continue;
-      result.errors.push(`${entry.source}: ${entry.text}${entry.url ? ` (${displayPath(entry.url)})` : ""}`.slice(0, 200));
+      result.errors.push(`${entry.source}: ${redactText(entry.text)}${entry.url ? ` (${displayPath(entry.url)})` : ""}`.slice(0, 200));
     }
     const doc = activeLoader ? documents.get(activeLoader) : null;
     if (doc) {

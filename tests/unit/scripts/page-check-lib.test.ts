@@ -3,6 +3,7 @@ import {
   UsageError,
   classifyRedirect,
   displayPath,
+  redactText,
   exitCode,
   isSignInPath,
   parseArgs,
@@ -86,6 +87,13 @@ describe("page-check redirects", () => {
     });
   });
 
+  it("treats loopback hosts as one site when spotting sign-in", () => {
+    expect(classifyRedirect("http://127.0.0.1:3000/admin", "http://localhost:3000/admin/login")).toEqual({
+      redirectedTo: "/admin/login",
+      toSignIn: true,
+    });
+  });
+
   it("reports a redirect that only changes the origin, with the origin", () => {
     expect(classifyRedirect("http://localhost:3000/about", "https://example.org/about")).toEqual({
       redirectedTo: "https://example.org/about",
@@ -116,6 +124,16 @@ describe("page-check displayPath", () => {
     expect(displayPath("/search?q=private+text&page=2")).toBe("/search?q=…&page=…");
     expect(displayPath("http://localhost:3000/reset?token=abc")).toBe("http://localhost:3000/reset?token=…");
     expect(displayPath("/about")).toBe("/about");
+  });
+});
+
+describe("page-check redactText", () => {
+  it("drops query values inside free text", () => {
+    expect(redactText("failed at http://localhost:3000/reset?token=secret&email=a%40b.c now")).toBe(
+      "failed at http://localhost:3000/reset?token=…&email=… now",
+    );
+    expect(redactText('GET "/search?q=private" 500')).toBe('GET "/search?q=…" 500');
+    expect(redactText("no query here")).toBe("no query here");
   });
 });
 

@@ -87,11 +87,27 @@ export function classifyRedirect(requestedUrl, finalUrl) {
   if (!finalUrl) return { redirectedTo: null, toSignIn: false };
   const requested = new URL(requestedUrl);
   const landed = new URL(finalUrl);
-  const sameOrigin = landed.origin === requested.origin;
+  const sameOrigin = siteKey(landed) === siteKey(requested);
   if (sameOrigin && landed.pathname + landed.search === requested.pathname + requested.search) return { redirectedTo: null, toSignIn: false };
   // Shown with its origin when it left the site being checked; query values are never shown.
   const redirectedTo = (sameOrigin ? "" : landed.origin) + displayPath(landed.pathname + landed.search);
   return { redirectedTo, toSignIn: sameOrigin && isSignInPath(landed.href) && !isSignInPath(requested.href) };
+}
+
+// localhost, 127.0.0.1 and ::1 are the same local server (Next.js rewrites loopback
+// hosts to localhost when it builds redirects).
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+function siteKey(url) {
+  const host = LOOPBACK.has(url.hostname) ? "localhost" : url.hostname;
+  return `${url.protocol}//${host}:${url.port || (url.protocol === "https:" ? "443" : "80")}`;
+}
+
+/**
+ * Replaces query values inside free text, such as a console message that prints a
+ * URL: "?token=abc&x=1" becomes "?token=…&x=…".
+ */
+export function redactText(text) {
+  return String(text).replace(/([?&][^=\s&#?]+=)[^&#\s"'`<>)]*/g, "$1…");
 }
 
 /**

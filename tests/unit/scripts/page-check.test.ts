@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findChrome } from "../../../scripts/agent/page-check-lib.mjs";
 
@@ -11,7 +13,8 @@ const CLI = resolve(__dirname, "../../../scripts/agent/page-check.mjs");
 const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 const page = (body: string) => `<!doctype html><html><head>${VIEWPORT}</head><body style="margin:0">${body}</body></html>`;
 
-const FIXTURES: Record<string, { status?: number; location?: string; html?: string; delay?: number }> = {
+const WIDE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="40"><rect width="800" height="40"/></svg>';
+const FIXTURES: Record<string, { status?: number; location?: string; html?: string; delay?: number; type?: string }> = {
   "/ok": { html: page("<p>fine</p>") },
   "/wide": { html: page('<div style="width:600px;height:20px"></div>') },
   "/boom": { html: page("<script>throw new Error('boom')</script>") },
@@ -26,6 +29,13 @@ const FIXTURES: Record<string, { status?: number; location?: string; html?: stri
   // must describe the destination (status, URL and its error), not the page replaced.
   "/late-replace": { html: page("<script>setTimeout(() => location.replace('/slow-boom'), 1500)</script>") },
   "/slow-boom": { delay: 2000, html: page("<script>throw new Error('late boom')</script>") },
+  "/leak": { html: page("<script>console.error('failed at ' + location.href)</script>") },
+  // Starts a slow request inside a 1.5 s settle window and fails when it returns.
+  "/late-fetch": { html: page("<script>setTimeout(() => fetch('/slow-json').then(() => { throw new Error('fetch failed late'); }), 1000)</script>") },
+  "/slow-json": { delay: 2000, html: "{}", type: "application/json" },
+  // A lazy image far below the fold, wider than the screen and without reserved size.
+  "/lazy-wide": { html: page('<div style="height:3000px"></div><img loading="lazy" src="/wide.svg" alt="">') },
+  "/wide.svg": { html: WIDE_SVG, type: "image/svg+xml" },
   "/admin/login": { html: page("<form>sign in</form>") },
 };
 
@@ -44,7 +54,7 @@ beforeAll(async () => {
       res.writeHead(fixture.status ?? 302, { location: fixture.location }).end();
       return;
     }
-    setTimeout(() => res.writeHead(fixture.status ?? 200, { "content-type": "text/html" }).end(fixture.html), fixture.delay ?? 0);
+    setTimeout(() => res.writeHead(fixture.status ?? 200, { "content-type": fixture.type ?? "text/html" }).end(fixture.html), fixture.delay ?? 0);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -114,6 +124,28 @@ describe.skipIf(!chrome)("page-check in Chrome", () => {
   it("reports a failed iframe document", () => {
     expect(lineFor(lines, "/broken-frame")).toMatch(/^200 \/broken-frame @375 errors=[1-9]/);
   });
+
+  it("redacts query values in error text", async () => {
+    const run = await runChecker(["/leak?token=secret"]);
+    const out = run.lines.join("\n");
+    expect(out).toContain("token=…");
+    expect(out).not.toContain("secret");
+  }, 30_000);
+
+  it("waits for requests started during the settle window", async () => {
+    const run = await runChecker(["--settle", "1500", "/late-fetch"]);
+    expect(lineFor(run.lines, "/late-fetch")).toMatch(/^200 \/late-fetch @375 errors=1$/);
+  }, 30_000);
+
+  it("measures overflow after --full has loaded lazy images", async () => {
+    const shots = mkdtempSync(join(tmpdir(), "page-check-shots-"));
+    try {
+      const run = await runChecker(["--full", "--shots", shots, "/lazy-wide"]);
+      expect(lineFor(run.lines, "/lazy-wide")).toContain("OVERFLOW");
+    } finally {
+      rmSync(shots, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("waits for a document that replaces the page during the settle window", async () => {
     const run = await runChecker(["--settle", "1500", "/late-replace"]);
