@@ -25,7 +25,8 @@ if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
 fi
 
 # --no-renames lists both sides of a rename, so moving a served file into docs/ still builds.
-changed="$(git diff --no-renames --name-only "$base" HEAD 2>/dev/null)" || { echo "Diff failed: building."; exit 1; }
+# core.quotePath=false prints non-ASCII names as they are (docs/café.md, not "docs/caf\303\251.md").
+changed="$(git -c core.quotePath=false diff --no-renames --name-only "$base" HEAD 2>/dev/null)" || { echo "Diff failed: building."; exit 1; }
 
 if [ -z "$changed" ]; then
   # Same tree as the last deployment, e.g. a manual redeploy: build.
