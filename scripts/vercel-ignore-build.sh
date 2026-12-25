@@ -4,8 +4,8 @@
 # Vercel "Ignored Build Step": exit 0 skips the deployment, exit 1 builds it.
 #
 # Skips a build only when every file changed since the last successful
-# deployment of this branch is documentation (*.md) or CI configuration
-# (.github/). Anything else, or any doubt, builds.
+# deployment of this branch is documentation (*.md outside public/) or CI
+# configuration (.github/). Anything else, or any doubt, builds.
 #
 # VERCEL_GIT_PREVIOUS_SHA is the last successful deployment for the branch, so
 # a push with several commits is compared as a whole (comparing only HEAD^
@@ -33,9 +33,15 @@ if [ -z "$changed" ]; then
   exit 1
 fi
 
-# grep -v exits 0 when some line is not docs/CI (build), 1 when none is (skip),
-# and 2 or more on an error (build).
-printf '%s\n' "$changed" | grep -qvE '(\.md$|^\.github/)'
+# A file counts as docs/CI when it is under .github/, or is Markdown outside
+# public/ (files in public/ are served as they are). awk exits 0 when some file
+# is not docs/CI (build), 1 when every file is (skip), and anything else on an
+# error (build).
+printf '%s\n' "$changed" | awk '
+  /^\.github\// { next }
+  /\.md$/ && !/^public\// { next }
+  { found = 1; exit }
+  END { exit found ? 0 : 1 }'
 status=$?
 if [ "$status" -ne 1 ]; then
   if [ "$status" -eq 0 ]; then echo "App files changed since $base: building."; else echo "File filter failed: building."; fi
