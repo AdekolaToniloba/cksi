@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: parsed.error.errors[0]?.message ?? "Please check the form and try again.",
+          message: parsed.error.issues[0]?.message ?? "Please check the form and try again.",
         },
         { status: 400 }
       );

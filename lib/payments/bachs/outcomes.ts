@@ -17,7 +17,7 @@ export const webhookEnvelopeSchema = z.object({
   type: z.string().min(1).max(100),
   created_at: z.string().optional(),
   organization_id: z.string().optional(),
-  data: z.record(z.unknown()),
+  data: z.record(z.string(), z.unknown()),
 });
 
 export type WebhookEnvelope = z.infer<typeof webhookEnvelopeSchema>;

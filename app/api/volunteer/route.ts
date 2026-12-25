@@ -120,11 +120,12 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const duration = Date.now() - startTime;
 
-    if (error instanceof z.ZodError) {
+    // The schema is built with zod/mini, whose errors are $ZodError but not the classic ZodError.
+    if (error instanceof z.core.$ZodError) {
       logVolunteerActivity(
         "volunteer_validation_error",
         {
-          errors: error.errors,
+          errors: error.issues,
           duration,
         },
         "warn"
@@ -134,7 +135,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           message: "Please check your form and try again.",
-          error: error.errors[0]?.message || "Validation failed",
+          error: error.issues[0]?.message || "Validation failed",
         },
         { status: 400 }
       );

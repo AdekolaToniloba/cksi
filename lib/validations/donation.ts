@@ -20,7 +20,7 @@ const personName = z
   );
 
 const email = z
-  .string({ required_error: "Email is required" })
+  .string({ error: (issue) => (issue.input === undefined ? "Email is required" : undefined) })
   .trim()
   .max(254, "Email is too long")
   .email("Please enter a valid email address.");
@@ -34,7 +34,7 @@ const optionalPhone = z
   .transform((value) => value || null);
 
 const amountFields = {
-  amount: z.string({ required_error: "Amount is required" }).max(20),
+  amount: z.string({ error: (issue) => (issue.input === undefined ? "Amount is required" : undefined) }).max(20),
   currency: z.enum(SUPPORTED_CURRENCIES),
 };
 
@@ -46,12 +46,12 @@ function toMinorAmount<T extends { amount: string; currency: SupportedCurrency }
   const amountMinor = parseMajorToMinor(value.amount);
   const rules = CURRENCY_RULES[value.currency];
   if (amountMinor === null) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["amount"], message: "Enter an amount like 5000 or 5000.50" });
+    ctx.addIssue({ code: "custom", path: ["amount"], message: "Enter an amount like 5000 or 5000.50" });
     return z.NEVER;
   }
   if (amountMinor < rules.minMinor || amountMinor > rules.maxMinor) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["amount"],
       message: `Amount must be between ${formatMinor(rules.minMinor, value.currency)} and ${formatMinor(rules.maxMinor, value.currency)}`,
     });
@@ -103,7 +103,7 @@ export const transferConfirmationSchema = z
     ...amountFields,
     // Normalized so "ft123 " and "FT123" cannot be recorded as two transfers.
     bankTransactionRef: z
-      .string({ required_error: "Bank transaction reference is required" })
+      .string({ error: (issue) => (issue.input === undefined ? "Bank transaction reference is required" : undefined) })
       .trim()
       .min(3, "Enter the transaction reference from the bank statement")
       .max(100)
