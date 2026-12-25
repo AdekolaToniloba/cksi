@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import {
+  UsageError,
+  classifyRedirect,
+  exitCode,
+  isSignInPath,
+  parseArgs,
+  parseSetCookie,
+  screenshotName,
+} from "../../../scripts/agent/page-check-lib.mjs";
+
+const ok = { status: 200, errors: [] as string[], overflow: false };
+
+describe("page-check parseArgs", () => {
+  it("applies defaults and normalises paths", () => {
+    const { opts, paths } = parseArgs(["about", "/contact"]);
+    expect(opts.base).toBe("http://localhost:3000");
+    expect(opts.widths).toEqual([1440, 375]);
+    expect(paths).toEqual(["/about", "/contact"]);
+  });
+
+  it("reads options", () => {
+    const { opts } = parseArgs(["--base", "http://localhost:3311/", "--widths", "375,768", "--timeout", "5000", "--full", "/"]);
+    expect(opts).toMatchObject({ base: "http://localhost:3311", widths: [375, 768], timeout: 5000, full: true });
+  });
+
+  it.each([
+    [["--widths", "375px", "/"]],
+    [["--widths", "", "/"]],
+    [["--widths", "375,,768", "/"]],
+    [["--widths", "0", "/"]],
+    [["--bogus", "/"]],
+    [["--base"]],
+    [[]],
+  ])("rejects %j", (args) => {
+    expect(() => parseArgs(args)).toThrow(UsageError);
+  });
+
+  it("allows --help without paths", () => {
+    expect(parseArgs(["--help"]).opts.help).toBe(true);
+  });
+});
+
+describe("page-check parseSetCookie", () => {
+  it("keeps HttpOnly, Secure, SameSite and Path", () => {
+    expect(parseSetCookie("next-auth.session-token=abc=def; Path=/; HttpOnly; Secure; SameSite=Lax")).toMatchObject({
+      name: "next-auth.session-token",
+      value: "abc=def",
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "Lax",
+    });
+  });
+
+  it("leaves flags off when the server did not set them", () => {
+    const cookie = parseSetCookie("theme=dark");
+    expect(cookie.httpOnly).toBeUndefined();
+    expect(cookie.path).toBe("/");
+  });
+});
+
+describe("page-check redirects", () => {
+  it("recognises sign-in pages by path only", () => {
+    expect(isSignInPath("http://localhost/admin/login")).toBe(true);
+    expect(isSignInPath("http://localhost/admin/login?callbackUrl=%2Fadmin")).toBe(true);
+    expect(isSignInPath("http://localhost/api/auth/signin")).toBe(true);
+    expect(isSignInPath("http://localhost/admin?next=/admin/login")).toBe(false);
+    expect(isSignInPath("http://localhost/blog/login-tips")).toBe(false);
+  });
+
+  it("flags a redirect to sign-in even when the requested query mentions it", () => {
+    expect(classifyRedirect("http://localhost/admin?next=/admin/login", "http://localhost/admin/login")).toEqual({
+      redirectedTo: "/admin/login",
+      toSignIn: true,
+    });
+  });
+
+  it("reports other redirects without failing them", () => {
+    expect(classifyRedirect("http://localhost/old", "http://localhost/new")).toEqual({ redirectedTo: "/new", toSignIn: false });
+  });
+
+  it("does not report landing where requested", () => {
+    expect(classifyRedirect("http://localhost/about", "http://localhost/about")).toEqual({ redirectedTo: null, toSignIn: false });
+    expect(classifyRedirect("http://localhost/about", null)).toEqual({ redirectedTo: null, toSignIn: false });
+  });
+
+  it("does not fail a check of the sign-in page itself", () => {
+    expect(classifyRedirect("http://localhost/admin/login", "http://localhost/admin/login?x=1").toSignIn).toBe(false);
+  });
+});
+
+describe("page-check screenshotName", () => {
+  it("gives different files to paths that look alike", () => {
+    const a = screenshotName("/donate?currency=USD&amount=100", 375);
+    const b = screenshotName("/donate?currency=USD_amount=100", 375);
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^donate_currency_USD_amount_100-[0-9a-f]{8}-375\.jpg$/);
+  });
+
+  it("names the home page", () => {
+    expect(screenshotName("/", 1440)).toMatch(/^home-[0-9a-f]{8}-1440\.jpg$/);
+  });
+});
+
+describe("page-check exitCode", () => {
+  it("passes only when every check passed", () => {
+    expect(exitCode([ok, ok])).toBe(0);
+    expect(exitCode([ok, { ...ok, status: 404 }])).toBe(1);
+    expect(exitCode([ok, { ...ok, status: 0 }])).toBe(1);
+    expect(exitCode([ok, { ...ok, errors: ["boom"] }])).toBe(1);
+    expect(exitCode([ok, { ...ok, overflow: true }])).toBe(1);
+    expect(exitCode([])).toBe(1);
+  });
+});

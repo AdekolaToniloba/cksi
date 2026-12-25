@@ -1,0 +1,133 @@
+// scripts/agent/page-check-lib.mjs
+//
+// The decisions page-check.mjs makes, kept free of Chrome so they can be unit
+// tested: argument parsing, cookie parsing, redirect classification,
+// screenshot names and the exit code.
+
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export const USAGE =
+  "usage: node scripts/agent/page-check.mjs [--base url] [--widths 1440,375] [--shots dir] [--full] [--count substr] [--concurrency n] [--timeout ms] [--settle ms] [--login] <path>...";
+
+export class UsageError extends Error {}
+
+/** Parses command-line arguments. Throws UsageError on anything malformed. */
+export function parseArgs(args) {
+  const opts = { base: "http://localhost:3000", widths: [1440, 375], shots: null, full: false, count: [], concurrency: 3, timeout: 15000, settle: 750, login: false, help: false };
+  const paths = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const next = () => {
+      const v = args[++i];
+      if (v === undefined) throw new UsageError(`${a} needs a value`);
+      return v;
+    };
+    if (a === "--base") opts.base = next().replace(/\/$/, "");
+    else if (a === "--widths") {
+      const raw = next().split(",");
+      if (!raw.every((w) => /^[1-9]\d*$/.test(w.trim()))) throw new UsageError(`--widths takes positive whole numbers, e.g. 1440,375 (got "${raw.join(",")}")`);
+      opts.widths = raw.map(Number);
+    } else if (a === "--shots") opts.shots = next();
+    else if (a === "--full") opts.full = true;
+    else if (a === "--count") opts.count.push(next());
+    else if (a === "--concurrency") opts.concurrency = Math.max(1, Number(next()) || 1);
+    else if (a === "--timeout") opts.timeout = Number(next()) || opts.timeout;
+    else if (a === "--settle") opts.settle = Math.max(0, Number(next()) || 0);
+    else if (a === "--login") opts.login = true;
+    else if (a === "-h" || a === "--help") opts.help = true;
+    else if (a.startsWith("--")) throw new UsageError(`unknown option ${a}`);
+    else paths.push(a.startsWith("/") ? a : `/${a}`);
+  }
+  if (!opts.help && paths.length === 0) throw new UsageError("no paths given");
+  return { opts, paths };
+}
+
+/**
+ * Parses one Set-Cookie header, keeping the attributes Chrome needs to store
+ * the cookie as the server set it (next-auth marks its cookies HttpOnly).
+ */
+export function parseSetCookie(header) {
+  const [pair, ...attrs] = header.split(";").map((part) => part.trim());
+  const i = pair.indexOf("=");
+  const cookie = { name: pair.slice(0, i), value: pair.slice(i + 1), path: "/" };
+  for (const attr of attrs) {
+    const [key, ...rest] = attr.split("=");
+    const value = rest.join("=");
+    const k = key.toLowerCase();
+    if (k === "httponly") cookie.httpOnly = true;
+    else if (k === "secure") cookie.secure = true;
+    else if (k === "path") cookie.path = value || "/";
+    else if (k === "samesite") cookie.sameSite = { strict: "Strict", lax: "Lax", none: "None" }[value.toLowerCase()];
+    else if (k === "max-age") cookie.expires = Date.now() / 1000 + Number(value);
+    else if (k === "expires") cookie.expires = Date.parse(value) / 1000;
+  }
+  return cookie;
+}
+
+/** True for the app's sign-in pages. Looks at the path only, never the query string. */
+export function isSignInPath(url) {
+  const { pathname } = new URL(url, "http://localhost");
+  return /^\/(admin\/)?login\/?$/.test(pathname) || /^\/api\/auth\/signin(\/|$)/.test(pathname);
+}
+
+/**
+ * Compares where a check landed with what was requested. Any other path is a
+ * redirect, reported but allowed; landing on sign-in from elsewhere is an error.
+ */
+export function classifyRedirect(requestedUrl, finalUrl) {
+  if (!finalUrl) return { redirectedTo: null, toSignIn: false };
+  const requested = new URL(requestedUrl);
+  const landed = new URL(finalUrl);
+  if (landed.pathname + landed.search === requested.pathname + requested.search) return { redirectedTo: null, toSignIn: false };
+  const redirectedTo = landed.pathname + landed.search;
+  return { redirectedTo, toSignIn: isSignInPath(landed.href) && !isSignInPath(requested.href) };
+}
+
+/** A readable, collision-free file name for a page and width. */
+export function screenshotName(path, width) {
+  const readable = (path.replace(/^\//, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "") || "home").slice(0, 60);
+  const digest = createHash("sha1").update(path).digest("hex").slice(0, 8);
+  return `${readable}-${digest}-${width}.jpg`;
+}
+
+/** Whether one result is a failure. */
+export function failed(result) {
+  return !result.status || result.status >= 400 || result.errors.length > 0 || result.overflow;
+}
+
+/** The process exit code for a run. */
+export function exitCode(results) {
+  return results.length === 0 || results.some(failed) ? 1 : 0;
+}
+
+/** Finds a Chrome or Chromium binary, or returns null. */
+export function findChrome(env = process.env) {
+  if (env.CHROME_PATH) return env.CHROME_PATH;
+  const candidates = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  // Browsers Playwright already downloaded (no install needed).
+  const pw = join(homedir(), process.platform === "darwin" ? "Library/Caches/ms-playwright" : ".cache/ms-playwright");
+  if (existsSync(pw)) {
+    for (const dir of readdirSync(pw).filter((d) => d.startsWith("chromium")).sort().reverse()) {
+      candidates.push(
+        join(pw, dir, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        join(pw, dir, "chrome-linux64/chrome"),
+        join(pw, dir, "chrome-mac/Chromium.app/Contents/MacOS/Chromium"),
+        join(pw, dir, "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"),
+        join(pw, dir, "chrome-linux/chrome"),
+      );
+    }
+  }
+  return candidates.find((c) => existsSync(c)) ?? null;
+}
