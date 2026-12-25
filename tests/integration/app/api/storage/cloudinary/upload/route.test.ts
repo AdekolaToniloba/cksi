@@ -18,7 +18,7 @@ vi.mock("cloudinary", () => ({
 }));
 
 vi.mock("@/lib/auth-helpers", () => ({
-  requireAdminAuth: vi.fn(),
+  requireAdminAuthAPI: vi.fn(async () => null),
 }));
 
 import { DELETE, POST } from "@/app/api/storage/cloudinary/upload/route";
@@ -83,20 +83,17 @@ describe("Cloudinary upload route mocks", () => {
     const response = await POST(createUploadRequest());
 
     expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      error: "Cloudinary upload timed out",
-    });
+    // Provider error details are logged server-side, never returned to the client.
+    await expect(response.json()).resolves.toEqual({ error: "Upload failed" });
   });
 
-  it("covers mocked invalid Cloudinary upload payloads", async () => {
+  it("rejects an incomplete Cloudinary upload result instead of reporting success", async () => {
     mockUploadCallback({});
 
     const response = await POST(createUploadRequest());
-    const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.publicId).toBeUndefined();
-    expect(body.url).toBeUndefined();
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({ error: "Upload failed" });
   });
 
   it("covers mocked Cloudinary delete failures", async () => {

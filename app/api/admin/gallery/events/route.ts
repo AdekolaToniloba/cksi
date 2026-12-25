@@ -1,11 +1,12 @@
 // app/api/admin/gallery/events/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 
 export async function GET() {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     const events = await prisma.galleryEvent.findMany({
       orderBy: {
@@ -56,7 +57,8 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     const body = await request.json();
     const { title, description, category, location, eventDate, coverImage } =

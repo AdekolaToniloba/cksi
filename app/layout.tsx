@@ -9,10 +9,10 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { GlobalAlertDialog } from "@/components/global-alert-dialog";
 import { Providers } from "@/components/providers/session-provider";
 import { CookieProvider } from "@/components/cookies/CookieProvider";
-import Script from "next/script";
-import { GoogleAnalytics } from "@next/third-parties/google";
-import { CookieConsentManager } from "@/components/cookies/cookieConsentManager";
 import { MainLayout } from "@/components/layout/main-layout"; // Import the new component
+import { SiteHeader } from "@/components/cksi/site-header";
+import { SiteFooter } from "@/components/cksi/site-footer";
+import { SITE_URL } from "@/lib/seo";
 
 const dmSerif = DM_Serif_Display({
   subsets: ["latin"],
@@ -31,6 +31,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "CKSI - Couples and Kids Social Initiatives",
   description:
     "Empowering families and children across Nigeria through education, healthcare, and community development programs.",
@@ -57,11 +58,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${dmSerif.variable} ${jakarta.variable}`}>
+    <html lang="en-NG" suppressHydrationWarning className={`${dmSerif.variable} ${jakarta.variable}`}>
       <body className="font-sans bg-cksi-warm text-cksi-dark antialiased">
         <Providers>
-          <CookieProvider>
-            <CookieConsentManager />
+          <CookieProvider gtmId={process.env.NEXT_PUBLIC_GTM_ID}>
             <ThemeProvider
               attribute="class"
               defaultTheme="light"
@@ -69,18 +69,13 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               {/* Replace direct Navbar/Main/Footer with the conditional wrapper */}
-              <MainLayout>{children}</MainLayout>
+              <MainLayout header={<SiteHeader />} footer={<SiteFooter />}>{children}</MainLayout>
 
               <GlobalAlertDialog />
               <Toast />
             </ThemeProvider>
           </CookieProvider>
 
-          <Script
-            src="https://js.paystack.co/v1/inline.js"
-            strategy="beforeInteractive"
-          />
-          <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID!} />
         </Providers>
       </body>
     </html>

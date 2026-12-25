@@ -5,8 +5,10 @@ import { volunteerFormSchema } from "@/lib/validations/volunteer";
 import { VolunteerApiResponse } from "@/types/volunteer";
 import { z } from "zod";
 import { requireAdminAuthAPI } from "@/lib/auth-helpers";
-import { rateLimit } from "@/lib/monitoring/middleware";
+import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { getClientIP } from "@/lib/utils/ip";
+import { boundedIntParam, enumParam } from "@/lib/validations/query";
+import { VolunteerCapacity, VolunteerStatus, type Prisma } from "@prisma/client";
 // Task 11: Import shared logger — removed duplicate local function
 import { logVolunteerActivity } from "@/lib/monitoring/volunteer-logger";
 
@@ -16,15 +18,15 @@ export async function POST(request: NextRequest) {
   try {
     // Task 4: Rate limiting — 5 submissions per minute per IP
     const ip = getClientIP(request);
-    const { success } = rateLimit(ip, 5, 60 * 1000);
-    if (!success) {
+    const limit = await checkRateLimit(RATE_LIMITS.volunteer, ip);
+    if (!limit.success) {
       return NextResponse.json<VolunteerApiResponse>(
         {
           success: false,
           message: "Too many requests. Please try again in a minute.",
           error: "RATE_LIMITED",
         },
-        { status: 429 }
+        { status: 429, headers: rateLimitHeaders(limit) }
       );
     }
 
@@ -38,22 +40,35 @@ export async function POST(request: NextRequest) {
     // Validate input
     const validatedData = volunteerFormSchema.parse(body);
 
-    // Check for duplicate email within last 24 hours
-    const existingSubmission = await prisma.volunteer.findFirst({
-      where: {
-        email: validatedData.email,
-        createdAt: {
-          gte: new Date(Date.now() - 24 * 60 * 60 * 1000), // Last 24 hours
+    // Check for a duplicate within 24 hours and insert atomically. The advisory
+    // lock serializes concurrent submissions for the same email, so two
+    // simultaneous requests cannot both pass the duplicate check.
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`volunteer:${validatedData.email}`}))`;
+
+      const existingSubmission = await tx.volunteer.findFirst({
+        where: {
+          email: validatedData.email,
+          createdAt: {
+            gte: new Date(Date.now() - 24 * 60 * 60 * 1000), // Last 24 hours
+          },
         },
-      },
+      });
+
+      if (existingSubmission) {
+        return { duplicateOf: existingSubmission.id } as const;
+      }
+
+      const created = await tx.volunteer.create({ data: validatedData });
+      return { volunteer: created } as const;
     });
 
-    if (existingSubmission) {
+    if ("duplicateOf" in outcome) {
       logVolunteerActivity(
         "volunteer_duplicate_submission",
         {
           email: validatedData.email,
-          existingId: existingSubmission.id,
+          existingId: outcome.duplicateOf,
         },
         "warn"
       );
@@ -69,10 +84,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create volunteer submission
-    const volunteer = await prisma.volunteer.create({
-      data: validatedData,
-    });
+    const { volunteer } = outcome;
 
     const duration = Date.now() - startTime;
 
@@ -148,16 +160,25 @@ export async function GET(request: NextRequest) {
     const authError = await requireAdminAuthAPI();
     if (authError) return authError;
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "10");
+    const page = boundedIntParam(searchParams.get("page"), { fallback: 1, min: 1, max: 10_000 });
+    const limit = boundedIntParam(searchParams.get("limit"), { fallback: 10, min: 1, max: 100 });
     const status = searchParams.get("status");
     const capacity = searchParams.get("capacity");
 
     const skip = (page - 1) * limit;
 
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
-    if (capacity) where.capacity = capacity;
+    const statusFilter = enumParam(status, Object.values(VolunteerStatus));
+    const capacityFilter = enumParam(capacity, Object.values(VolunteerCapacity));
+    if ((status && !statusFilter) || (capacity && !capacityFilter)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid filter", error: "INVALID_FILTER" },
+        { status: 400 }
+      );
+    }
+
+    const where: Prisma.VolunteerWhereInput = {};
+    if (statusFilter) where.status = statusFilter;
+    if (capacityFilter) where.capacity = capacityFilter;
 
     const [volunteers, total] = await Promise.all([
       prisma.volunteer.findMany({

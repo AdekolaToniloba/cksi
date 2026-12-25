@@ -4,9 +4,9 @@ import {
   BlogPost,
   CreateBlogPostInput,
   UpdateBlogPostInput,
-  PostStatus,
   PaginatedResponse,
 } from "@/types";
+import { PostStatus, type Prisma } from "@prisma/client";
 import { generateSlug } from "@/lib/utils";
 import { logger } from "@/lib/monitoring/logger";
 
@@ -38,8 +38,8 @@ export class BlogService {
 
   static async updatePost(data: UpdateBlogPostInput): Promise<BlogPost> {
     try {
-      const updateData: any = { ...data };
-      delete updateData.id;
+      const { id: _id, ...fields } = data;
+      const updateData: Prisma.BlogPostUncheckedUpdateInput = { ...fields };
 
       // Generate new slug if title changed
       if (data.title) {
@@ -121,7 +121,7 @@ export class BlogService {
       const { page = 1, limit = 10, status, category, search } = params;
       const skip = (page - 1) * limit;
 
-      const where: any = {};
+      const where: Prisma.BlogPostWhereInput = {};
 
       if (status) {
         where.status = status;

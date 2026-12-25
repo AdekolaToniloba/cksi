@@ -5,9 +5,9 @@ CKSI uses Vitest for Node-based unit and integration tests.
 ## Commands
 
 ```bash
-pnpm test
-pnpm test:watch
-pnpm test:coverage
+npm test
+npm run test:watch
+npm run test:coverage
 ```
 
 Tests live under `tests/`. Shared test setup belongs in `tests/setup/`, and

@@ -1,14 +1,15 @@
 // app/api/admin/gallery/events/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
     const { id } = await params;
 
     const event = await prisma.galleryEvent.findUnique({
@@ -56,7 +57,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
     const { id } = await params;
 
     const body = await request.json();
@@ -114,7 +116,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
     const { id } = await params;
 
     // Delete the event (cascade will delete associated media)

@@ -1,62 +1,57 @@
 // scripts/check-user.js
-// Run this to check your admin user in the database
+//
+// Reports whether an account exists, its role, and whether it still uses a
+// known default password, without printing the password or its hash.
+//
+//   node scripts/check-user.js admin@cksi.org
+//
+// If "Uses a known default password" is yes, reset it immediately with
+// scripts/create-admin.js and rotate NEXTAUTH_SECRET to end existing sessions.
+const { PrismaClient } = require("@prisma/client");
+const bcrypt = require("bcryptjs");
 
-const { PrismaClient } = require('@prisma/client')
-const bcrypt = require('bcryptjs')
+const KNOWN_DEFAULT_PASSWORDS = ["admin123"];
 
-const prisma = new PrismaClient()
+async function main() {
+  const email = process.argv[2]?.trim().toLowerCase();
+  if (!email) {
+    throw new Error("Usage: node scripts/check-user.js <email>");
+  }
 
-async function checkUser() {
-    try {
-        console.log('🔍 Checking admin user...')
+  const prisma = new PrismaClient();
 
-        const user = await prisma.user.findUnique({
-            where: { email: 'admin@cksi.org' },
-            select: {
-                id: true,
-                email: true,
-                name: true,
-                password: true,
-                role: true,
-                createdAt: true
-            }
-        })
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, role: true, createdAt: true, password: true },
+    });
 
-        if (!user) {
-            console.log('❌ No user found with email: admin@cksi.org')
-            return
-        }
-
-        console.log('✅ User found:')
-        console.log('📧 Email:', user.email)
-        console.log('👤 Name:', user.name)
-        console.log('🔑 Role:', user.role)
-        console.log('📅 Created:', user.createdAt)
-        console.log('🔐 Password hash starts with:', user.password?.substring(0, 10) + '...')
-        console.log('🔐 Password hash length:', user.password?.length)
-
-        // Test the password
-        if (user.password) {
-            const testPassword = 'admin123'
-            const isValid = await bcrypt.compare(testPassword, user.password)
-            console.log('🔓 Password "admin123" is valid:', isValid)
-
-            // Check if password is hashed
-            const isHashed = user.password.startsWith('$2a$') || user.password.startsWith('$2b$')
-            console.log('🔒 Password appears to be hashed:', isHashed)
-
-            if (!isHashed) {
-                console.log('⚠️  WARNING: Password is not hashed! This will cause login failures.')
-            }
-        } else {
-            console.log('❌ No password set for user!')
-        }
-
-    } catch (error) {
-        console.error('❌ Error:', error)
-    } finally {
-        await prisma.$disconnect()
+    if (!user) {
+      console.log(`No account found for ${email}.`);
+      return;
     }
+
+    let usesDefault = false;
+    if (user.password) {
+      for (const candidate of KNOWN_DEFAULT_PASSWORDS) {
+        if (await bcrypt.compare(candidate, user.password)) {
+          usesDefault = true;
+          break;
+        }
+      }
+    }
+
+    console.log(`Account: ${user.email} (id ${user.id})`);
+    console.log(`Role: ${user.role}`);
+    console.log(`Created: ${user.createdAt.toISOString()}`);
+    console.log(`Has a password: ${user.password ? "yes" : "no"}`);
+    console.log(`Uses a known default password: ${usesDefault ? "YES - reset it now" : "no"}`);
+  } finally {
+    await prisma.$disconnect();
+  }
 }
 
-checkUser()
+main().catch((error) => {
+  console.error("Check failed:", error instanceof Error ? error.message : error);
+  process.exit(1);
+});

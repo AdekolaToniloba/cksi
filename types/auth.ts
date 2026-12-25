@@ -2,8 +2,7 @@
 import { User } from "./database";
 import { Role } from "@prisma/client";
 
-export interface AuthUser
-  extends Pick<User, "id" | "email" | "name" | "role"> {}
+export type AuthUser = Pick<User, "id" | "email" | "name" | "role">;
 
 export interface LoginCredentials {
   email: string;

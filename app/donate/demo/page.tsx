@@ -1,485 +1,188 @@
-// app\donate\demo\page.tsx
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { donationCampaigns, donationAmounts } from "@/data/donations";
-import { motion } from "framer-motion";
-import {
-  Heart,
-  Shield,
-  CreditCard,
-  Users,
-  Target,
-  Gift,
-  AlertCircle,
-} from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+// A no-money preview of the donation review step. It never calls a payment,
+// transfer or status API and never links to the real success page.
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
-export default function DonateDemo() {
-  const [donationType, setDonationType] = useState("one-time");
-  const [selectedAmount, setSelectedAmount] = useState("");
-  const [customAmount, setCustomAmount] = useState("");
-  const [selectedCampaign, setSelectedCampaign] = useState("general");
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [donorInfo, setDonorInfo] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    phone: "",
-    anonymous: false,
-    newsletter: false,
-    receipt: false,
-  });
+type Currency = "NGN" | "USD";
+type Method = "card" | "transfer";
 
-  const amount = customAmount || selectedAmount;
+const MAX_AMOUNT = 999_999_999;
+const DEFAULT_AMOUNT: Record<Currency, string> = { NGN: "10000", USD: "25" };
 
-  const handleDonation = async () => {
-    if (!amount || !donorInfo.email) {
-      alert("Please fill in all required fields");
-      return;
+function isValidAmount(value: string) {
+  const amount = Number(value);
+  return /^\d{1,12}(\.\d{1,2})?$/.test(value) && amount >= 1 && amount <= MAX_AMOUNT;
+}
+
+function format(currency: Currency, amount: number) {
+  return (currency === "USD" ? "$" : "₦") + amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+export default function DonateDemoPage() {
+  const [currency, setCurrency] = useState<Currency>("NGN");
+  const [method, setMethod] = useState<Method>("card");
+  const [amount, setAmount] = useState(DEFAULT_AMOUNT.NGN);
+  const [isEditing, setIsEditing] = useState(false);
+  const controlsRef = useRef<HTMLFormElement>(null);
+
+  // Focus the first control once the form is visible.
+  useEffect(() => {
+    if (isEditing) (controlsRef.current?.elements[0] as HTMLElement | undefined)?.focus();
+  }, [isEditing]);
+
+  // Sample values may arrive as ?currency=&method=&amount= (as in the design preview).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextCurrency: Currency = params.get("currency") === "USD" ? "USD" : "NGN";
+    const raw = params.get("amount") ?? "";
+    setCurrency(nextCurrency);
+    setMethod(nextCurrency === "NGN" && params.get("method") === "transfer" ? "transfer" : "card");
+    setAmount(isValidAmount(raw) ? raw : DEFAULT_AMOUNT[nextCurrency]);
+  }, []);
+
+  const transfer = method === "transfer";
+  const amountIsValid = isValidAmount(amount);
+
+  const chooseMethod = (next: Method) => {
+    setMethod(next);
+    // Transfers are naira only.
+    if (next === "transfer" && currency === "USD") {
+      setCurrency("NGN");
+      setAmount(DEFAULT_AMOUNT.NGN);
     }
+  };
 
-    setIsProcessing(true);
-
-    // Simulate processing
-    setTimeout(() => {
-      alert(
-        "Demo Mode: This is a demonstration. No actual payment was processed."
-      );
-      setIsProcessing(false);
-      // Reset form
-      setDonorInfo({
-        firstName: "",
-        lastName: "",
-        email: "",
-        phone: "",
-        anonymous: false,
-        newsletter: false,
-        receipt: false,
-      });
-      setSelectedAmount("");
-      setCustomAmount("");
-    }, 2000);
+  const chooseCurrency = (next: Currency) => {
+    if (next === currency) return;
+    setCurrency(next);
+    setAmount(DEFAULT_AMOUNT[next]);
   };
 
   return (
-    <div className="min-h-screen">
-      {/* Demo Notice */}
-      <Alert className="mx-4 mt-4">
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>
-          This is a demo version of the donation page. No actual payments will
-          be processed.
-        </AlertDescription>
-      </Alert>
-
-      {/* Hero Section */}
-      <motion.section
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.6 }}
-        className="py-16 bg-gradient-to-br from-primary/10 via-background to-secondary/10"
-      >
-        <div className="container px-4 md:px-6">
-          <div className="max-w-4xl mx-auto text-center">
-            <motion.div
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.2, duration: 0.6 }}
-              className="flex justify-center mb-6"
+    <>
+      <section className="wrap pad receipt">
+        <div>
+          <img className="print print-letter" src="/cksi/letter.svg" alt="" />
+          <div className="meta">Donation preview</div>
+          <h1>
+            Review <em>your gift.</em>
+          </h1>
+          <p className="lead">You’re reviewing a sample donation. Nothing can be paid or sent from this page.</p>
+          <div className="sheet">
+            <div className="summary-row">
+              <span>One-time gift</span>
+              <strong data-total="">{amountIsValid ? format(currency, Number(amount)) : "Check the amount"}</strong>
+            </div>
+            <div className="summary-row">
+              <span>Method</span>
+              <b data-kind="">{transfer ? "Bank transfer" : "Card"}</b>
+            </div>
+            <section className="bank-panel" id="transfer-details" aria-label="Sample naira transfer details" hidden={!transfer}>
+              <div className="bank-title">
+                Direct transfer in naira <LandmarkIcon />
+              </div>
+              <dl>
+                <div>
+                  <dt>Bank</dt>
+                  <dd>Sample bank</dd>
+                </div>
+                <div>
+                  <dt>Account name</dt>
+                  <dd>Sample account name</dd>
+                </div>
+                <div className="number-line">
+                  <dt>Account number</dt>
+                  <dd>
+                    <strong id="account-number">0000000000</strong>
+                  </dd>
+                </div>
+              </dl>
+              <p>
+                Sample details only. CKSI’s real account details appear on the donation page once they have been
+                confirmed.
+              </p>
+            </section>
+            <form
+              id="sample-controls"
+              ref={controlsRef}
+              aria-label="Revise example"
+              autoComplete="off"
+              hidden={!isEditing}
+              onSubmit={(event) => event.preventDefault()}
             >
-              <Heart className="h-16 w-16 text-primary" />
-            </motion.div>
-            <motion.h1
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.3, duration: 0.6 }}
-              className="text-4xl md:text-5xl font-bold mb-6"
-            >
-              Make a Difference Today (Demo)
-            </motion.h1>
-            <motion.p
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.4, duration: 0.6 }}
-              className="text-xl text-muted-foreground mb-8"
-            >
-              Your donation helps us continue our mission of empowering families
-              and children across Nigeria. Every contribution, no matter the
-              size, creates lasting positive change in communities.
-            </motion.p>
-          </div>
-        </div>
-      </motion.section>
-
-      <section className="py-16">
-        <div className="container px-4 md:px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Donation Form */}
-            <motion.div
-              initial={{ x: -20, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              transition={{ delay: 0.5, duration: 0.6 }}
-              className="lg:col-span-2"
-            >
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Gift className="h-5 w-5 text-primary" />
-                    Donation Details (Demo Mode)
-                  </CardTitle>
-                  <CardDescription>
-                    Choose your donation amount and frequency to support our
-                    programs
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  {/* Donation Type */}
-                  <div>
-                    <Label className="text-base font-semibold mb-3 block">
-                      Donation Type
-                    </Label>
-                    <RadioGroup
-                      value={donationType}
-                      onValueChange={setDonationType}
-                      className="flex gap-6"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="one-time" id="one-time" />
-                        <Label htmlFor="one-time">One-time</Label>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="monthly" id="monthly" />
-                        <Label htmlFor="monthly">Monthly</Label>
-                      </div>
-                    </RadioGroup>
-                  </div>
-
-                  {/* Amount Selection */}
-                  <div>
-                    <Label className="text-base font-semibold mb-3 block">
-                      Select Amount (NGN)
-                    </Label>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-                      {donationAmounts.map((amount) => (
-                        <Button
-                          key={amount.value}
-                          variant={
-                            selectedAmount === amount.value.toString()
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => {
-                            setSelectedAmount(amount.value.toString());
-                            setCustomAmount("");
-                          }}
-                          className="h-16 flex flex-col transition-all duration-300 hover:scale-105"
-                        >
-                          <span className="text-lg font-bold">
-                            ₦{amount.value.toLocaleString()}
-                          </span>
-                          <span className="text-xs opacity-80">
-                            {amount.impact}
-                          </span>
-                        </Button>
-                      ))}
-                    </div>
-                    <div>
-                      <Label htmlFor="custom-amount" className="text-sm">
-                        Custom Amount
-                      </Label>
-                      <Input
-                        id="custom-amount"
-                        type="number"
-                        placeholder="Enter custom amount"
-                        value={customAmount}
-                        onChange={(e) => {
-                          setCustomAmount(e.target.value);
-                          setSelectedAmount("");
-                        }}
-                        className="mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Campaign Selection */}
-                  <div>
-                    <Label className="text-base font-semibold mb-3 block">
-                      Choose Campaign
-                    </Label>
-                    <Select
-                      value={selectedCampaign}
-                      onValueChange={setSelectedCampaign}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select a campaign" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="general">General Fund</SelectItem>
-                        {donationCampaigns.map((campaign) => (
-                          <SelectItem key={campaign.id} value={campaign.id}>
-                            {campaign.title}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Donor Information */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="first-name">First Name *</Label>
-                      <Input
-                        id="first-name"
-                        placeholder="Enter first name"
-                        value={donorInfo.firstName}
-                        onChange={(e) =>
-                          setDonorInfo({
-                            ...donorInfo,
-                            firstName: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="last-name">Last Name *</Label>
-                      <Input
-                        id="last-name"
-                        placeholder="Enter last name"
-                        value={donorInfo.lastName}
-                        onChange={(e) =>
-                          setDonorInfo({
-                            ...donorInfo,
-                            lastName: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="email">Email Address *</Label>
-                      <Input
-                        id="email"
-                        type="email"
-                        placeholder="Enter email address"
-                        value={donorInfo.email}
-                        onChange={(e) =>
-                          setDonorInfo({ ...donorInfo, email: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="phone">Phone Number</Label>
-                      <Input
-                        id="phone"
-                        placeholder="Enter phone number"
-                        value={donorInfo.phone}
-                        onChange={(e) =>
-                          setDonorInfo({ ...donorInfo, phone: e.target.value })
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  {/* Additional Options */}
-                  <div className="space-y-3">
-                    <div className="flex items-center space-x-2">
-                      <Checkbox
-                        id="anonymous"
-                        checked={donorInfo.anonymous}
-                        onCheckedChange={(checked) =>
-                          setDonorInfo({
-                            ...donorInfo,
-                            anonymous: checked as boolean,
-                          })
-                        }
-                      />
-                      <Label htmlFor="anonymous" className="text-sm">
-                        Make this donation anonymous
-                      </Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Checkbox
-                        id="newsletter"
-                        checked={donorInfo.newsletter}
-                        onCheckedChange={(checked) =>
-                          setDonorInfo({
-                            ...donorInfo,
-                            newsletter: checked as boolean,
-                          })
-                        }
-                      />
-                      <Label htmlFor="newsletter" className="text-sm">
-                        Subscribe to our newsletter for updates
-                      </Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Checkbox
-                        id="receipt"
-                        checked={donorInfo.receipt}
-                        onCheckedChange={(checked) =>
-                          setDonorInfo({
-                            ...donorInfo,
-                            receipt: checked as boolean,
-                          })
-                        }
-                      />
-                      <Label htmlFor="receipt" className="text-sm">
-                        Email me a tax receipt
-                      </Label>
-                    </div>
-                  </div>
-
-                  {/* Donate Button */}
-                  <Button
-                    onClick={handleDonation}
-                    disabled={!amount || !donorInfo.email || isProcessing}
-                    className="w-full h-12 text-lg"
-                    size="lg"
+              <div className="pair-fields">
+                <label>
+                  Sample method
+                  <select name="method" value={method} onChange={(event) => chooseMethod(event.target.value as Method)}>
+                    <option value="card">Card</option>
+                    <option value="transfer">Bank transfer</option>
+                  </select>
+                </label>
+                <label>
+                  Sample currency
+                  <select
+                    name="currency"
+                    value={currency}
+                    disabled={transfer}
+                    onChange={(event) => chooseCurrency(event.target.value as Currency)}
                   >
-                    <CreditCard className="h-5 w-5 mr-2" />
-                    {isProcessing
-                      ? "Processing Demo..."
-                      : `Demo Donate ₦${
-                          amount
-                            ? Number.parseInt(amount).toLocaleString()
-                            : "0"
-                        }`}
-                  </Button>
-
-                  {/* Security Notice */}
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/50 p-3 rounded-lg">
-                    <Shield className="h-4 w-4" />
-                    <span>
-                      Demo Mode: No actual payments will be processed. This is
-                      for demonstration purposes only.
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-
-            {/* Sidebar */}
-            <motion.div
-              initial={{ x: 20, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              transition={{ delay: 0.6, duration: 0.6 }}
-              className="space-y-6"
-            >
-              {/* Impact Summary */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Target className="h-5 w-5 text-primary" />
-                    Your Impact
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {amount && (
-                    <div className="space-y-3">
-                      <div className="text-center p-4 bg-primary/10 rounded-lg">
-                        <div className="text-2xl font-bold text-primary">
-                          ₦{Number.parseInt(amount || "0").toLocaleString()}
-                        </div>
-                        <div className="text-sm text-muted-foreground">
-                          Your donation
-                        </div>
-                      </div>
-                      <div className="text-sm space-y-2">
-                        <p>• Could provide school supplies for 5 children</p>
-                        <p>• Could fund medical care for 3 families</p>
-                        <p>• Could support counseling for 2 couples</p>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Active Campaigns */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Active Campaigns</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {donationCampaigns.slice(0, 3).map((campaign) => (
-                    <div key={campaign.id} className="space-y-2">
-                      <div className="flex justify-between items-start">
-                        <h4 className="font-semibold text-sm">
-                          {campaign.title}
-                        </h4>
-                        <Badge variant="outline" className="text-xs">
-                          {Math.round((campaign.raised / campaign.goal) * 100)}%
-                        </Badge>
-                      </div>
-                      <Progress
-                        value={(campaign.raised / campaign.goal) * 100}
-                        className="h-2"
-                      />
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>₦{campaign.raised.toLocaleString()} raised</span>
-                        <span>₦{campaign.goal.toLocaleString()} goal</span>
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-
-              {/* Recent Donors */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Users className="h-5 w-5 text-primary" />
-                    Recent Supporters
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3 text-sm">
-                    <div className="flex justify-between">
-                      <span>Anonymous</span>
-                      <span className="font-semibold">₦50,000</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Adebayo O.</span>
-                      <span className="font-semibold">₦25,000</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Fatima A.</span>
-                      <span className="font-semibold">₦15,000</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Emmanuel K.</span>
-                      <span className="font-semibold">₦30,000</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
+                    <option value="NGN">NGN (₦)</option>
+                    <option value="USD">USD ($)</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                Sample amount
+                <input
+                  name="amount"
+                  type="number"
+                  min="1"
+                  step=".01"
+                  max={MAX_AMOUNT}
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                />
+              </label>
+            </form>
+            <p id="demo-note">
+              {transfer
+                ? "This preview shows a transfer awaiting confirmation. Please do not send money."
+                : "This preview never asks for card details, and nothing is charged."}
+            </p>
+            <div className="actions">
+              <Link href="/donate" className="btn">
+                <span>Make a real donation</span>
+                <ArrowRight />
+              </Link>
+              <button
+                type="button"
+                className="textlink"
+                aria-expanded={isEditing}
+                aria-controls="sample-controls"
+                onClick={() => setIsEditing((current) => !current)}
+              >
+                <span>{isEditing ? "Done editing" : "Revise example"}</span>
+                <ArrowRight />
+              </button>
+            </div>
           </div>
         </div>
       </section>
-    </div>
+    </>
+  );
+}
+
+function ArrowRight() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+  );
+}
+
+function LandmarkIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-landmark" aria-hidden="true"><line x1="3" x2="21" y1="22" y2="22"></line><line x1="6" x2="6" y1="18" y2="11"></line><line x1="10" x2="10" y1="18" y2="11"></line><line x1="14" x2="14" y1="18" y2="11"></line><line x1="18" x2="18" y1="18" y2="11"></line><polygon points="12 2 20 7 4 7"></polygon></svg>
   );
 }

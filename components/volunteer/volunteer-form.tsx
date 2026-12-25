@@ -1,319 +1,321 @@
 "use client";
 
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  volunteerFormSchema,
-  VolunteerFormInput,
-} from "@/lib/validations/volunteer";
-import { VolunteerCapacity, VolunteerApiResponse } from "@/types/volunteer";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import "@/components/forms/cksi-forms.css";
+import { useEffect, useRef, useState } from "react";
+import { volunteerFormSchema, type VolunteerFormInput } from "@/lib/validations/volunteer";
+import type { VolunteerApiResponse } from "@/types/volunteer";
 
-const capacityOptions = [
-  { value: VolunteerCapacity.TEACHING, label: "Teaching & Tutoring" },
-  { value: VolunteerCapacity.HEALTHCARE, label: "Healthcare & Medical" },
-  { value: VolunteerCapacity.MENTORSHIP, label: "Mentorship & Counseling" },
-  { value: VolunteerCapacity.FUNDRAISING, label: "Fundraising & Development" },
-  { value: VolunteerCapacity.EVENT_PLANNING, label: "Event Planning & Coordination" },
-  { value: VolunteerCapacity.TECHNOLOGY, label: "Technology & IT Support" },
-  { value: VolunteerCapacity.ADMINISTRATION, label: "Administration & Office Support" },
-  { value: VolunteerCapacity.COMMUNITY_OUTREACH, label: "Community Outreach" },
-  { value: VolunteerCapacity.SKILLED_LABOR, label: "Skilled Labor & Construction" },
-  { value: VolunteerCapacity.OTHER, label: "Other" },
+type Capacity = VolunteerFormInput["capacity"];
+
+// The design's four roles, stored as VolunteerCapacity values.
+const ROLES: { value: Capacity; label: string; choice: string }[] = [
+  { value: "EVENT_PLANNING" as Capacity, label: "Event support", choice: "welcome" },
+  { value: "COMMUNITY_OUTREACH" as Capacity, label: "Community education", choice: "education" },
+  { value: "TECHNOLOGY" as Capacity, label: "Creative & digital", choice: "digital" },
+  { value: "HEALTHCARE" as Capacity, label: "Clinical support", choice: "clinical" },
 ];
 
+const capacityForChoice = (choice: string | undefined) => ROLES.find((role) => role.choice === choice)?.value;
+
+type VolunteerFields = Omit<VolunteerFormInput, "capacity"> & { capacity: Capacity | "" };
+
+const EMPTY_FIELDS: VolunteerFields = {
+  name: "",
+  email: "",
+  phone: "",
+  state: "",
+  country: "",
+  capacity: "",
+  additionalHelp: "",
+  receiveUpdates: false,
+};
+
+// Fields on the first screen; phone and the updates opt-in follow on a short second step.
+const STEP_ONE_FIELDS: readonly string[] = ["capacity", "name", "email", "state", "country", "additionalHelp"];
+
 export function VolunteerForm() {
+  const [fields, setFields] = useState<VolunteerFields>(EMPTY_FIELDS);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<{
-    type: "success" | "error" | null;
-    message: string;
-  }>({ type: null, message: "" });
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
+  const wasSubmitted = useRef(false);
+  const isSubmitted = doneMessage !== null;
 
-  const form = useForm<VolunteerFormInput>({
-    resolver: zodResolver(volunteerFormSchema),
-    defaultValues: {
-      name: "",
-      email: "",
-      phone: "",
-      state: "",
-      country: "",
-      capacity: undefined,
-      additionalHelp: "",
-      receiveUpdates: true, // Auto-subscribe by default to simplify form based on screenshot
-    },
-  });
+  const updateField = <K extends keyof VolunteerFields>(key: K, value: VolunteerFields[K]) =>
+    setFields((current) => ({ ...current, [key]: value }));
 
-  const onSubmit = async (data: VolunteerFormInput) => {
+  // Role links outside the form ("Where could you help?") carry data-choice.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-choice]") : null;
+      const capacity = capacityForChoice(link?.dataset.choice);
+      if (capacity) {
+        setDoneMessage(null);
+        setStep(1);
+        setFields((current) => ({ ...current, capacity }));
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+
+  // Mirror the chosen role in the page's .choice-copy note and highlight its link.
+  useEffect(() => {
+    const links = Array.from(document.querySelectorAll<HTMLElement>("[data-choice]"));
+    const active = links.find((link) => fields.capacity && capacityForChoice(link.dataset.choice) === fields.capacity);
+    const note = document.querySelector<HTMLElement>(".choice-copy");
+    if (note) {
+      note.hidden = !active;
+      note.textContent = active
+        ? `${active.querySelector("h3")?.textContent ?? ""} · ${active.querySelector("p")?.textContent ?? ""}`
+        : "";
+    }
+    for (const link of links) link.classList.toggle("picked", link === active);
+  }, [fields.capacity]);
+
+  useEffect(() => {
+    if (isSubmitted) doneRef.current?.focus();
+    else if (wasSubmitted.current) (formRef.current?.elements[0] as HTMLElement | undefined)?.focus();
+    wasSubmitted.current = isSubmitted;
+  }, [isSubmitted]);
+
+  // Focus a field once its step is rendered (after Continue, Back or a validation error).
+  useEffect(() => {
+    if (!pendingFocus) return;
+    const element = formRef.current?.elements.namedItem(pendingFocus);
+    if (element instanceof HTMLElement) element.focus();
+    setPendingFocus(null);
+  }, [pendingFocus, step]);
+
+  const goBack = () => {
+    setErrorMessage(null);
+    setStep(1);
+    setPendingFocus("capacity");
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const parsed = volunteerFormSchema.safeParse(fields);
+    const issues = parsed.success ? [] : parsed.error.issues;
+
+    // A problem with a first-screen field always returns there, so it can be corrected.
+    const stepOneIssue = issues.find((issue) => STEP_ONE_FIELDS.includes(String(issue.path[0])));
+    if (stepOneIssue) {
+      setErrorMessage(stepOneIssue.message || "Please check the form and try again.");
+      setStep(1);
+      setPendingFocus(String(stepOneIssue.path[0]));
+      return;
+    }
+
+    if (step === 1) {
+      setStep(2);
+      setPendingFocus("phone");
+      return;
+    }
+
+    if (!parsed.success) {
+      setErrorMessage(issues[0]?.message ?? "Please check the form and try again.");
+      setPendingFocus(issues[0]?.path[0] === "receiveUpdates" ? "receiveUpdates" : "phone");
+      return;
+    }
+
     setIsSubmitting(true);
-    setSubmitStatus({ type: null, message: "" });
-
     try {
       const response = await fetch("/api/volunteer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify(fields),
       });
+      const result: Partial<VolunteerApiResponse> = await response.json().catch(() => ({}));
 
-      const result: VolunteerApiResponse = await response.json();
-
-      if (result.success) {
-        setSubmitStatus({ type: "success", message: result.message });
-        form.reset();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } else {
-        setSubmitStatus({
-          type: "error",
-          message: result.message || "Something went wrong. Please try again.",
-        });
+      if (!response.ok || !result.success) {
+        setErrorMessage(result.message || "Something went wrong. Please try again.");
+        return;
       }
-    } catch (error) {
-      setSubmitStatus({
-        type: "error",
-        message: "Network error. Please check your connection and try again.",
-      });
-      console.error("Volunteer form submission error:", error);
+
+      setFields(EMPTY_FIELDS);
+      setStep(1);
+      setDoneMessage(
+        result.message || "We’ve received your application. The team will review it and reply by email."
+      );
+    } catch {
+      setErrorMessage("Network error. Please check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <section id="volunteer-form" className="bg-[#FAF8F5] py-20 lg:py-24">
-      <div className="container px-4 md:px-6 mx-auto max-w-3xl">
-        <div className="text-center mb-12">
-          <span className="block text-xs font-sans font-bold tracking-[0.2em] text-cksi-brand-red uppercase mb-4">
-            TAKE ACTION
-          </span>
-          <h2 className="text-3xl md:text-4xl font-serif text-[#151C27] mb-6">
-            Ready to make an impact?
-          </h2>
-          <p className="text-base font-sans text-gray-600 max-w-xl mx-auto leading-relaxed">
-            Fill out the form below to tell us a bit about yourself and how you'd like to contribute. Our team will review your application and get back to you shortly.
+    <>
+      <p className="notice">All fields are required unless marked optional.</p>
+      <form ref={formRef} onSubmit={handleSubmit} hidden={isSubmitted} aria-busy={isSubmitting}>
+        {step === 1 ? (
+        <>
+        <label>
+          Area of interest
+          <select
+            name="capacity"
+            required
+            value={fields.capacity}
+            onChange={(e) => updateField("capacity", e.target.value as Capacity | "")}
+          >
+            <option value="">Choose an option</option>
+            {ROLES.map((role) => (
+              <option key={role.value} value={role.value}>
+                {role.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="pair-fields">
+          <label>
+            Your name
+            <input
+              name="name"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              autoComplete="name"
+              value={fields.name}
+              onChange={(e) => updateField("name", e.target.value)}
+            />
+          </label>
+          <label>
+            Email address
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              value={fields.email}
+              onChange={(e) => updateField("email", e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="pair-fields location-fields">
+          <label>
+            State
+            <input
+              name="state"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              autoComplete="address-level1"
+              value={fields.state}
+              onChange={(e) => updateField("state", e.target.value)}
+            />
+          </label>
+          <label>
+            Country
+            <input
+              name="country"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              autoComplete="country-name"
+              value={fields.country}
+              onChange={(e) => updateField("country", e.target.value)}
+            />
+          </label>
+        </div>
+        <label>
+          Availability and relevant experience
+          <textarea
+            name="additionalHelp"
+            rows={4}
+            required
+            minLength={10}
+            maxLength={1000}
+            value={fields.additionalHelp}
+            onChange={(e) => updateField("additionalHelp", e.target.value)}
+          />
+        </label>
+        {errorMessage && (
+          <p className="notice form-error" role="alert">
+            {errorMessage}
           </p>
-        </div>
-
-        <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100 p-6 md:p-10">
-          {submitStatus.type && (
-            <Alert
-              className={`mb-8 ${
-                submitStatus.type === "success"
-                  ? "border-green-500 bg-green-50"
-                  : "border-cksi-brand-red bg-red-50"
-              }`}
-            >
-              {submitStatus.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-              ) : (
-                <AlertCircle className="h-4 w-4 text-cksi-brand-red" />
-              )}
-              <AlertDescription
-                className={
-                  submitStatus.type === "success"
-                    ? "text-green-800"
-                    : "text-red-800"
-                }
-              >
-                {submitStatus.message}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Full Name */}
-                <FormField
-                  control={form.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="font-sans font-bold text-xs text-[#151C27]">Full Name *</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="Jane Doe"
-                          {...field}
-                          disabled={isSubmitting}
-                          className="h-12 bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Email Address */}
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="font-sans font-bold text-xs text-[#151C27]">Email Address *</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="email"
-                          placeholder="jane@example.com"
-                          {...field}
-                          disabled={isSubmitting}
-                          className="h-12 bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Phone Number */}
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="font-sans font-bold text-xs text-[#151C27]">Phone Number *</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="tel"
-                          placeholder="+234 ..."
-                          {...field}
-                          disabled={isSubmitting}
-                          className="h-12 bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* State / Country */}
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="state"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="font-sans font-bold text-xs text-[#151C27]">State *</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="Lagos"
-                            {...field}
-                            disabled={isSubmitting}
-                            className="h-12 bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="country"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="font-sans font-bold text-xs text-[#151C27]">Country *</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="Nigeria"
-                            {...field}
-                            disabled={isSubmitting}
-                            className="h-12 bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-              </div>
-
-              {/* Area of Interest */}
-              <FormField
-                control={form.control}
-                name="capacity"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="font-sans font-bold text-xs text-[#151C27]">Area of Interest *</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                      disabled={isSubmitting}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="h-12 bg-gray-50/50 border-gray-200 font-sans focus:ring-cksi-brand-red/30 focus:border-cksi-brand-red rounded-xl">
-                          <SelectValue placeholder="Select how you'd like to help" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {capacityOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value} className="font-sans">
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {/* Additional Help */}
-              <FormField
-                control={form.control}
-                name="additionalHelp"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="font-sans font-bold text-xs text-[#151C27]">How else can you help? (Optional)</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="Tell us about any specific skills or experience you'd like to share..."
-                        className="min-h-[120px] resize-none bg-gray-50/50 border-gray-200 font-sans focus-visible:ring-cksi-brand-red/30 focus-visible:border-cksi-brand-red rounded-xl placeholder:text-gray-400 p-4"
-                        {...field}
-                        disabled={isSubmitting}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-14 bg-cksi-brand-red hover:bg-cksi-brand-red/90 text-white font-sans font-bold text-sm rounded-xl mt-4 transition-colors"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Submitting...
-                  </>
-                ) : (
-                  "Submit Application"
-                )}
-              </Button>
-
-            </form>
-          </Form>
-        </div>
+        )}
+        <button type="submit" className="btn">
+          Continue
+          <ArrowRight />
+        </button>
+        </>
+        ) : (
+        <>
+        <label>
+          Phone number
+          <input
+            name="phone"
+            type="tel"
+            required
+            minLength={10}
+            maxLength={20}
+            autoComplete="tel"
+            value={fields.phone}
+            onChange={(e) => updateField("phone", e.target.value)}
+          />
+        </label>
+        <label className="check">
+          <input
+            name="receiveUpdates"
+            type="checkbox"
+            checked={fields.receiveUpdates}
+            onChange={(e) => updateField("receiveUpdates", e.target.checked)}
+          />
+          Email me CKSI news and volunteer updates (optional)
+        </label>
+        {errorMessage && (
+          <p className="notice form-error" role="alert">
+            {errorMessage}
+          </p>
+        )}
+        <button type="button" className="textlink" onClick={goBack} disabled={isSubmitting}>
+          <span>Back to edit details</span>
+        </button>
+        <button type="submit" className="btn" disabled={isSubmitting}>
+          {isSubmitting ? "Sending…" : "Send application"}
+          <ArrowRight />
+        </button>
+        </>
+        )}
+      </form>
+      <div className="done" tabIndex={-1} hidden={!isSubmitted} ref={doneRef}>
+        <CircleCheck />
+        <h3>Thanks for offering your time.</h3>
+        <p>{doneMessage}</p>
+        <button className="textlink" type="button" onClick={() => setDoneMessage(null)}>
+          <span>Start again</span>
+          <RotateCcw />
+        </button>
       </div>
-    </section>
+    </>
+  );
+}
+
+function ArrowRight() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+  );
+}
+
+function CircleCheck() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-circle-check" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
+  );
+}
+
+function RotateCcw() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-rotate-ccw" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
   );
 }

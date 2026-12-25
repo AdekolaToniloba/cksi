@@ -19,73 +19,62 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
-import { rateLimit } from "@/lib/monitoring/middleware";
+import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { getClientIP } from "@/lib/utils/ip";
-
-function getGoogleSheetsClient() {
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
-      private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-    },
-    scopes: ["https://www.googleapis.com/auth/spreadsheets"],
-  });
-  return google.sheets({ version: "v4", auth });
-}
+import { appendSheetRow, SheetsNotConfiguredError } from "@/lib/google-sheets";
+import { newsletterSubscriptionSchema } from "@/lib/validations/contact";
 
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting — 5 per minute per IP
     const ip = getClientIP(request);
-    const { success } = rateLimit(ip, 5, 60 * 1000);
-    if (!success) {
+    const limit = await checkRateLimit(RATE_LIMITS.newsletter, ip);
+    if (!limit.success) {
       return NextResponse.json(
         { success: false, message: "Too many requests." },
-        { status: 429 }
+        { status: 429, headers: rateLimitHeaders(limit) }
       );
     }
 
-    const body = await request.json();
-    const { email, source = "footer" } = body;
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid request body." },
+        { status: 400 }
+      );
+    }
 
-    // Validation
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const parsed = newsletterSubscriptionSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
         { success: false, message: "Please enter a valid email address." },
         { status: 400 }
       );
     }
 
-    // Validate source to prevent injection
-    const allowedSources = ["footer", "volunteer-form", "donate-form"];
-    const safeSource = allowedSources.includes(source) ? source : "unknown";
-
-    const sheets = getGoogleSheetsClient();
-    const timestamp = new Date().toISOString();
-
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: process.env.NEWSLETTER_SHEET_ID,
-      range: "Newsletter!A:D",
-      valueInputOption: "USER_ENTERED",
-      requestBody: {
-        values: [
-          [
-            timestamp, // Column A: Timestamp
-            email, // Column B: Email
-            safeSource, // Column C: Source
-            "Active", // Column D: Status
-          ],
-        ],
-      },
-    });
+    await appendSheetRow(process.env.NEWSLETTER_SHEET_ID, "Newsletter!A:D", [
+      new Date().toISOString(), // Column A: Timestamp
+      parsed.data.email, // Column B: Email
+      parsed.data.source, // Column C: Source
+      "Active", // Column D: Status
+    ]);
 
     return NextResponse.json({
       success: true,
       message: "You have been subscribed to CKSI updates.",
     });
   } catch (error) {
-    console.error("[NEWSLETTER API] Error:", error);
+    if (error instanceof SheetsNotConfiguredError) {
+      console.error("[NEWSLETTER API] Newsletter destination is not configured");
+      return NextResponse.json(
+        { success: false, message: "Newsletter sign-up is temporarily unavailable." },
+        { status: 503 }
+      );
+    }
+
+    console.error("[NEWSLETTER API] Error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
       { success: false, message: "Failed to subscribe. Please try again." },
       { status: 500 }

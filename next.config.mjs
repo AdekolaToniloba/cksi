@@ -1,7 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: { ignoreDuringBuilds: true },
-  typescript: { ignoreBuildErrors: true },
   images: {
     unoptimized: true,
     remotePatterns: [
@@ -38,12 +36,12 @@ const nextConfig = {
             // UPDATED POLICY BELOW:
             value: `
               default-src 'self';
-              script-src 'self' 'unsafe-eval' 'unsafe-inline' https://js.paystack.co https://www.googletagmanager.com;
-              style-src 'self' 'unsafe-inline' https://paystack.com https://fonts.googleapis.com;
-              img-src 'self' blob: data: https://res.cloudinary.com https://*.paystack.com https://assets.paystack.com https://www.google-analytics.com;
+              script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com;
+              style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+              img-src 'self' blob: data: https://res.cloudinary.com https://www.googletagmanager.com https://*.google-analytics.com;
               font-src 'self' data: https://fonts.gstatic.com;
-              frame-src 'self' https://js.paystack.co https://checkout.paystack.com https://standard.paystack.co;
-              connect-src 'self' ws: wss: https://js.paystack.co https://checkout.paystack.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net;
+              frame-src 'self';
+              connect-src 'self' ws: wss: https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com https://analytics.google.com https://stats.g.doubleclick.net;
             `.replace(/\s{2,}/g, ' ').trim()
           }
         ]

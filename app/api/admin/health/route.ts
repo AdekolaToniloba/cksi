@@ -1,26 +1,38 @@
 // app/api/admin/health/route.ts - Fixed version
 import { NextRequest, NextResponse } from "next/server";
 import { getHealthStatus } from "@/lib/monitoring/health";
-import { rateLimit } from "@/lib/monitoring/middleware";
+import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { logger } from "@/lib/monitoring/logger";
 import { getClientIP } from "@/lib/utils/ip";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
+import { timingSafeEqual } from "crypto";
+
+// Uptime monitors may authenticate with HEALTH_CHECK_TOKEN instead of an admin session.
+function hasValidHealthToken(request: NextRequest): boolean {
+  const expected = process.env.HEALTH_CHECK_TOKEN;
+  const header = request.headers.get("authorization");
+  if (!expected || !header?.startsWith("Bearer ")) return false;
+
+  const provided = Buffer.from(header.slice("Bearer ".length));
+  const wanted = Buffer.from(expected);
+  return provided.length === wanted.length && timingSafeEqual(provided, wanted);
+}
 
 export async function GET(request: NextRequest) {
+  if (!hasValidHealthToken(request)) {
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
+  }
+
   const ip = getClientIP(request); // Use helper function
 
   // Rate limiting - 10 requests per minute
-  const { success, remainingRequests } = rateLimit(ip, 10, 60 * 1000);
+  const limit = await checkRateLimit(RATE_LIMITS.health, ip);
 
-  if (!success) {
+  if (!limit.success) {
     return NextResponse.json(
       { error: "Rate limit exceeded" },
-      {
-        status: 429,
-        headers: {
-          "X-RateLimit-Remaining": remainingRequests.toString(),
-          "Retry-After": "60",
-        },
-      }
+      { status: 429, headers: rateLimitHeaders(limit) }
     );
   }
 
@@ -39,7 +51,7 @@ export async function GET(request: NextRequest) {
       status: statusCode,
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
-        "X-RateLimit-Remaining": remainingRequests.toString(),
+        "X-RateLimit-Remaining": String(limit.remaining),
       },
     });
   } catch (error) {

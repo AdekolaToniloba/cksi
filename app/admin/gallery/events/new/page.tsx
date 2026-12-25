@@ -93,9 +93,9 @@ export default function CreateEventPage() {
 
       // Redirect to the new event's media page
       router.push(`/admin/gallery/events/${event.id}`);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error creating event:", error);
-      setError(error.message || "Failed to create event");
+      setError((error instanceof Error && error.message) || "Failed to create event");
     } finally {
       setIsSubmitting(false);
     }
@@ -258,7 +258,7 @@ export default function CreateEventPage() {
             <div>
               <h3 className="font-semibold mb-1">Next Steps</h3>
               <p className="text-sm text-muted-foreground">
-                After creating your event, you'll be redirected to the event
+                After creating your event, you&apos;ll be redirected to the event
                 page where you can:
               </p>
               <ul className="text-sm text-muted-foreground mt-2 space-y-1">

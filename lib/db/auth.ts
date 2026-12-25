@@ -1,6 +1,7 @@
 // lib/db/auth.ts
 import { db } from "./index";
-import { User, CreateUserInput, Role } from "@/types";
+import { User, CreateUserInput } from "@/types";
+import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { logger } from "@/lib/monitoring/logger";
 

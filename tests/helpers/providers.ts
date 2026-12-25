@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 type JsonInit = {
   ok?: boolean;
   status?: number;
@@ -112,6 +114,8 @@ export function createPaystackWebhookEvent(
     event: eventName,
     data: {
       reference: "CKSI_ref_123",
+      amount: 250000,
+      currency: "NGN",
       customer: {
         email: "ada@example.test",
       },
@@ -129,8 +133,7 @@ export function createPaystackWebhookEvent(
 }
 
 export function signPaystackWebhookPayload(payload: string, secret: string) {
-  const crypto = require("node:crypto") as typeof import("node:crypto");
-  return crypto.createHmac("sha512", secret).update(payload).digest("hex");
+  return createHmac("sha512", secret).update(payload).digest("hex");
 }
 
 export function createCloudinaryUploadResult(

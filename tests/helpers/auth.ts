@@ -46,3 +46,36 @@ export function mockSession(session: Session | null) {
 export function resetSessionMock() {
   getSessionMock().mockReset();
 }
+
+type CurrentRoleRow = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: "ADMIN" | "USER";
+};
+
+// Method syntax keeps this compatible with Prisma's fully typed user mocks.
+type UserLookupMock = {
+  mockResolvedValue(value: CurrentRoleRow | null): unknown;
+};
+
+/**
+ * Admin guards re-read the user's current role from the database, so tests must
+ * say what that row contains. Pass null for a deleted account.
+ */
+export function mockCurrentRole(
+  findUnique: UserLookupMock,
+  role: "ADMIN" | "USER" | null,
+  session: Session | null = adminSession
+) {
+  findUnique.mockResolvedValue(
+    role && session
+      ? {
+          id: session.user.id,
+          email: session.user.email ?? "",
+          name: session.user.name ?? null,
+          role,
+        }
+      : null
+  );
+}

@@ -1,13 +1,17 @@
 // components/layout/main-layout.tsx
 "use client";
 
+import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Navbar } from "@/components/layout/header/navbar";
-import { Footer } from "@/components/footer";
+import { resolveCksiRoute } from "@/components/cksi/route-map";
+import { SiteEffects } from "@/components/cksi/site-effects";
 
-export function MainLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Public routes render inside the CKSI design shell (header/footer are server components passed in by
+ * app/layout.tsx). .cksi-site stands in for the prototype <body id="top" data-page>. Admin routes are untouched.
+ */
+export function MainLayout({ children, header, footer }: { children: ReactNode; header?: ReactNode; footer?: ReactNode }) {
   const pathname = usePathname();
-  // Check if the current path starts with /admin
   const isAdmin = pathname?.startsWith("/admin");
 
   if (isAdmin) {
@@ -15,13 +19,15 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
     return <div className="flex flex-col min-h-screen">{children}</div>;
   }
 
-  // Render Public Layout
+  const route = resolveCksiRoute(pathname ?? "/");
   return (
-    <div className="flex flex-col min-h-screen">
-      <Navbar />
-      <div className="h-16 flex-shrink-0 w-full" aria-hidden="true" />
-      <main className="flex-1">{children}</main>
-      <Footer />
+    <div className="cksi-site" id="top" data-page={route.page}>
+      {header}
+      <main id="main" className={route.mainClass}>
+        {children}
+      </main>
+      {footer}
+      <SiteEffects />
     </div>
   );
 }

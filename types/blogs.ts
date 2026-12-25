@@ -1,5 +1,7 @@
-// types/blog.ts
-import { Prisma } from "@prisma/client";
+// types/blogs.ts
+import type { Prisma } from "@prisma/client";
+import type { z } from "zod";
+import type { blogPostSchema } from "@/utils/validation";
 
 // Validated input type (Zod inference)
 export type BlogPostInput = z.infer<typeof blogPostSchema>;

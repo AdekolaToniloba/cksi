@@ -1,361 +1,185 @@
 ---
-name: CKSI Human-Centered Advocacy
+name: CKSI Illustrated Editorial
+source: components/cksi/site.css
 colors:
-  surface: '#f9f9ff'
-  surface-dim: '#d3daea'
-  surface-bright: '#f9f9ff'
-  surface-container-lowest: '#ffffff'
-  surface-container-low: '#f0f3ff'
-  surface-container: '#e7eefe'
-  surface-container-high: '#e2e8f8'
-  surface-container-highest: '#dce2f3'
-  on-surface: '#151c27'
-  on-surface-variant: '#59413f'
-  inverse-surface: '#2a313d'
-  inverse-on-surface: '#ebf1ff'
-  outline: '#8d706e'
-  outline-variant: '#e1bebc'
-  surface-tint: '#b3282c'
-  primary: '#af262a'
-  on-primary: '#ffffff'
-  primary-container: '#d23f40'
-  on-primary-container: '#fffbff'
-  inverse-primary: '#ffb3ae'
-  secondary: '#46626f'
-  on-secondary: '#ffffff'
-  secondary-container: '#c6e4f3'
-  on-secondary-container: '#4a6773'
-  tertiary: '#605b58'
-  on-tertiary: '#ffffff'
-  tertiary-container: '#797371'
-  on-tertiary-container: '#fffbff'
-  error: '#ba1a1a'
-  on-error: '#ffffff'
-  error-container: '#ffdad6'
-  on-error-container: '#93000a'
-  primary-fixed: '#ffdad7'
-  primary-fixed-dim: '#ffb3ae'
-  on-primary-fixed: '#410004'
-  on-primary-fixed-variant: '#900a18'
-  secondary-fixed: '#c9e7f6'
-  secondary-fixed-dim: '#adcbda'
-  on-secondary-fixed: '#001f29'
-  on-secondary-fixed-variant: '#2e4b57'
-  tertiary-fixed: '#e9e1dd'
-  tertiary-fixed-dim: '#ccc5c2'
-  on-tertiary-fixed: '#1e1b19'
-  on-tertiary-fixed-variant: '#4a4643'
-  background: '#f9f9ff'
-  on-background: '#151c27'
-  surface-variant: '#dce2f3'
+  paper: '#faf8f3'
+  ink: '#201e1b'
+  muted: '#514f4c'
+  red: '#c32433'
+  sky: '#e1f1f6'
+  line: '#cecac1'
+  blue: '#205768'
+  marine: '#153e4b'
+  buff: '#fae9d6'
+  mist: '#e5f0ed'
 typography:
-  headline-xl:
-    fontFamily: DM Serif Display
-    fontSize: 48px
-    fontWeight: '600'
-    lineHeight: 56px
-    letterSpacing: -0.02em
-  headline-lg:
-    fontFamily: DM Serif Display
-    fontSize: 36px
-    fontWeight: '500'
-    lineHeight: 44px
-  headline-md:
-    fontFamily: DM Serif Display
-    fontSize: 28px
-    fontWeight: '500'
-    lineHeight: 36px
-  headline-sm:
+  display:
+    fontFamily: DM Serif Display (CSS family name "DM")
+    weight: '400'
+    h1: clamp(52px, 5.53vw, 92px)
+    h2: clamp(42px, 4.9vw, 79px)
+    h3: clamp(28px, 2.5vw, 42px)
+    lineHeight: '1.04'
+    letterSpacing: -0.035em
+  poster:
+    fontFamily: Archivo (variable width 62–125%)
+    use: large poster headlines (h1.poster) on selected pages
+  body:
+    fontFamily: Plus Jakarta Sans (CSS family name "Jakarta")
+    size: 16px
+    weight: '450–500'
+    lineHeight: '1.55–1.65'
+  eyebrow:
     fontFamily: Plus Jakarta Sans
-    fontSize: 20px
-    fontWeight: '700'
-    lineHeight: 28px
-  body-lg:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 18px
-    fontWeight: '400'
-    lineHeight: 28px
-  body-md:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 16px
-    fontWeight: '400'
-    lineHeight: 24px
-  label-md:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 14px
-    fontWeight: '600'
-    lineHeight: 20px
-    letterSpacing: 0.05em
-  headline-xl-mobile:
-    fontFamily: DM Serif Display
-    fontSize: 32px
-    fontWeight: '600'
-    lineHeight: 40px
-rounded:
-  sm: 0.25rem
-  DEFAULT: 0.5rem
-  md: 0.75rem
-  card: 1rem
-  card-lg: 1.25rem
-  xl: 1.5rem
-  pill: 9999px
-  icon: 0.5rem
-  input: 0.75rem
-  full: 9999px
+    size: 13px
+    weight: '700'
+    color: red
 spacing:
-  margin-mobile: 1rem
-  margin-desktop: 4rem
-  gutter: 1.5rem
-  stack-sm: 0.5rem
-  stack-md: 1.5rem
-  stack-lg: 3rem
-  section-gap: 6rem
+  gutter: 6%
+  section: clamp(66px, 7vw, 116px)
+  section-mobile: 55px
+rounded:
+  button: 99px
+  photo: 4px
+  portrait: 50%
+motion:
+  ease: cubic-bezier(.2, .76, .16, 1)
+breakpoints:
+  nav-collapse: 1000px
+  tablet: 1080px
+  mobile: 760px
 ---
 
-## Brand & Style
+# CKSI design system
 
-This design system centers on empathy, credibility, and clarity, specifically tailored for the Nigerian context. It moves away from the sterile, clinical aesthetic often associated with healthcare, instead embracing a "Warm Editorial" style. The brand personality is that of a "Trusted Advocate"—knowledgeable yet approachable, sophisticated yet deeply rooted in community.
+The public site uses an illustrated editorial design. Each page pairs archive photographs of CKSI's outreach work with a small hand-drawn illustration that tells the visitor where they are. Pages read like a printed feature: large serif headlines, generous margins, numbered photo captions and one clear next step.
 
-The visual direction blends **Minimalism** with **Asymmetric Layouts** to create a sense of movement and modern storytelling. It avoids traditional nonprofit tropes in favor of agency-quality visuals that command respect and attention. By utilizing generous whitespace and high-quality typography, the design system ensures that critical medical information is digestible while maintaining an emotional connection with families and donors.
+This file describes the public site. The admin area (`/admin/**`) keeps its Tailwind and shadcn styling; see [Admin styling](#admin-styling).
 
-## Colors
+## Where the design lives
 
-The color palette is grounded in a warm, inviting foundation to reduce "hospital anxiety" and foster a sense of hope.
+| Path | Role |
+|---|---|
+| [`components/cksi/site.css`](components/cksi/site.css) | The whole public stylesheet: tokens, reset, layout, components and per-page rules. Ported from the approved HTML prototype. |
+| [`components/cksi/pages/`](components/cksi/pages) | One server component per designed page (homepage, about, donate, each gallery album and so on). |
+| [`components/cksi/site-header.tsx`](components/cksi/site-header.tsx), [`site-footer.tsx`](components/cksi/site-footer.tsx) | Shell header (with skip link and navigation) and footer. Mounted by `app/layout.tsx`. |
+| [`components/layout/main-layout.tsx`](components/layout/main-layout.tsx) | Wraps every non-admin route in `<div class="cksi-site" data-page="…">` and renders the shell. |
+| [`components/cksi/route-map.ts`](components/cksi/route-map.ts) | Maps each pathname to its `data-page` key and `<main>` class. |
+| [`components/cksi/site-effects.tsx`](components/cksi/site-effects.tsx) | All public interactivity: navigation, homepage hero rotation, gallery viewer, film playback, reveal effects. `SiteEffects` binds the shell; `PageEffects` binds page content. |
+| [`components/cksi/designed-content.ts`](components/cksi/designed-content.ts) | Registry of the curated albums (`/gallery/albums/<key>`) and stories (`/blog/stories/<key>`). |
+| [`components/cksi/article-layout.tsx`](components/cksi/article-layout.tsx), [`event-layout.tsx`](components/cksi/event-layout.tsx), [`album-card.tsx`](components/cksi/album-card.tsx), [`story-feature.tsx`](components/cksi/story-feature.tsx) | Templates that render database blog posts and gallery events in the new design. |
+| [`components/cksi/icons.tsx`](components/cksi/icons.tsx) | Inline Lucide SVG icons used by the shell and pages. |
+| [`public/cksi/`](public/cksi) | Self-hosted fonts, illustrations, archive photographs and short films. |
 
-- **Primary Red (#E24B4A):** Used intentionally for calls to action, urgent statistics, and branding accents. It is a warm red, signaling vitality rather than alarm.
-- **Light Blue (#C8E6F5):** Employed for large section backgrounds to provide visual "breathing room" and a sense of calm.
-- **Near Black (#1C1917):** Reserved for high-contrast moments, footers, and primary headers to establish authority and weight.
-- **Warm White (#FAF8F5):** The global background color. This off-white reduces glare on mobile screens and feels more "editorial" and "human" than pure white.
-- **Grey (#6B7280):** Specifically tuned for body text to ensure high readability while maintaining a soft, accessible tone.
+`design-review/` and `design-review-v2/` hold the original prototype and review notes. They are git-ignored and must stay out of the repository; `design-review/Media-selection.csv` contains private Drive links.
+
+## How the stylesheet is scoped
+
+- Every rule is prefixed with `.cksi-site:not(#cksi-scope)`. The id selector raises specificity so prototype rules always beat Tailwind preflight, Tailwind utilities and `app/globals.css`.
+- Inside `.cksi-site`, a reset returns plain elements to browser defaults. **Tailwind classes therefore have no visible effect on public pages.** Style public markup with the class names defined in `site.css`.
+- Page-specific rules use `[data-page=<key>]`, where `<key>` comes from `route-map.ts`. Inner pages also get `<main class="inside">`.
+- To host an existing Tailwind component inside a public page, wrap it in `<LegacySlot>` from [`legacy-slot.tsx`](components/cksi/legacy-slot.tsx). That subtree opts out of the reset. The directory page uses it for the newsletter form; prefer restyling a component over adding new slots.
+
+## Colour
+
+Tokens are CSS custom properties declared on `.cksi-site`. Use `var(--token)` in `site.css`; do not hard-code hex values.
+
+| Token | Value | Use |
+|---|---|---|
+| `--paper` | `#faf8f3` | Page background. Warm off-white; never pure white for page sections. |
+| `--ink` | `#201e1b` | Headlines and body text. |
+| `--muted` | `#514f4c` | Secondary text, captions, metadata. |
+| `--red` | `#c32433` | Primary buttons, eyebrows, the portrait outline, small accents. Never a large section fill. |
+| `--sky` | `#e1f1f6` | Calm panels (`.sky`), form panels such as the donation controls. |
+| `--blue` | `#205768` | Links and secondary emphasis. |
+| `--marine` | `#153e4b` | Deep teal sections (for example the Red Umbrella Walk album) and the selected state in form controls. |
+| `--buff` | `#fae9d6` | Warm note panels. |
+| `--mist` | `#e5f0ed` | Soft green note panels. |
+| `--line` | `#cecac1` | Hairlines and borders (`--hair` is `1px solid var(--line)`). |
+
+Story sections set a `--note` colour for their caption cards (`.journal`, `.signs`, `.square`, `.classroom`, `.canopy`, `.parade`).
+
+Rules from the design review:
+
+- Red always means "continue" or "act". Use it for the primary button on a page, not for decoration.
+- Dark teal marks the current selection in interactive controls.
+- Keep all interactive controls of one task inside one sky-blue panel.
 
 ## Typography
 
-This design system uses a sophisticated typographic pairing to balance tradition with modernity. 
+Fonts are self-hosted from `public/cksi/*.woff2` through `@font-face` in `site.css`. Do not add Google Fonts links or `@import`.
 
-**DM Serif Display** is used for primary headlines. Its literary, high-contrast serif qualities evoke the "editorial" feel of a prestigious publication, providing the credibility required for health advocacy.
+- **DM Serif Display**, weight 400, for `h1`, `h2`, `h3` and blockquotes. Tight tracking (−0.035em), line height about 1.04, `text-wrap: balance`. Never bold a serif headline.
+- **Plus Jakarta Sans** for everything else: body copy, buttons, labels, captions.
+- **Archivo** only for poster headlines (`h1.poster`), where its variable width carries a campaign feel.
+- **Eyebrows** (`.eyebrow`) sit directly above a headline: Jakarta 13px, weight 700, red, sentence case. They name the section or page ("Our work", "Event gallery").
 
-**Plus Jakarta Sans** serves as the workhorse for body text, UI elements, and labels. Its friendly, geometric forms ensure maximum legibility on mobile devices, which is critical for the primary Nigerian audience. 
+Heading sizes scale with the viewport through `clamp()`; do not set fixed pixel sizes on headings in page markup.
 
-To maintain the editorial rhythm:
-- Use large serif headlines to introduce narrative sections.
-- Use the sans-serif for functional text and secondary "kicker" headlines.
-- Maintain tight tracking on large display text and generous line height for body copy to improve reading endurance.
+## Layout and spacing
 
-## Layout & Spacing
+- Side margins use `--gutter` (6% of the viewport width).
+- Vertical rhythm between sections uses `--space`: `clamp(66px, 7vw, 116px)` on desktop, 55px at 760px and below. Inner pages also use `--rhythm`.
+- Main breakpoints: the navigation collapses to the menu button at 1000px; layouts reflow at 1080px and stack at 760px. A few pages add small-phone rules down to 345px.
+- Layouts are often asymmetric: a focused portrait beside a short introduction, then wider frames as the story moves outward. Each page has its own composition rather than a shared template.
 
-The layout philosophy is **Asymmetric and Fluid**. By breaking the standard symmetrical grid, the UI feels more organic and less like a template.
+## Imagery
 
-### Grid System
-- **Desktop:** 12-column grid with wide 4rem margins. Elements (like images and text blocks) should frequently be offset by 1 or 2 columns to create an asymmetric flow.
-- **Mobile:** Single-column fluid layout with 1rem safe margins. Verticality is prioritized, using large imagery to break up text-heavy sections.
-
-### Spacing Rhythm
-A "Generous Whitespace" rule applies. Information is grouped into distinct "islands" using large section gaps (6rem+). This prevents cognitive overload, which is essential when explaining complex medical topics like sickle cell disorder.
-
-## Elevation & Depth
-
-To maintain a clean, editorial look, this design system avoids heavy drop shadows. Depth is communicated through **Tonal Layering** and **Subtle Outlines**.
-
-- **Surface Tiers:** Use the Light Blue (#C8E6F5) and Warm White (#FAF8F5) to create depth. A card may sit on a light blue section background with no shadow, distinguished only by its color and a very thin, low-opacity grey border.
-- **Interaction Depth:** When a user interacts with a card or button, use a very soft, diffused ambient shadow (10% opacity) or a slight scale-up (1.02x) to indicate lift.
-- **Flat Overlays:** Navigation uses a solid white background (#FFFFFF) with a 1px bottom border (#E5E7EB). Glassmorphism is explicitly avoided — the blur effect is GPU-heavy and degrades performance on mid-range Android devices, which represent the primary Nigerian mobile audience.
-
-## Shapes
-
-The shape language is a mix of "Soft" and "Rounded" to reflect the human-centered nature of the organization.
-
-- **Cards & Large Containers:** Use a `12px` to `16px` radius. This significant rounding helps soften the layout and makes the interface feel more approachable.
-- **Buttons:** Use a pill shape (border-radius: 9999px).
-- **Inputs:** Use an `8px` radius to match buttons, creating a consistent form language.
-
-Images should follow the card's rounding (12-16px) or, for specific editorial impact, use a "contained" shape where one corner is sharp and three are rounded.
+- **Archive photographs** (`public/cksi/archive-*.jpg`, with `medium-*` and `thumb-*` sizes) come from CKSI's own events. Render them with `<img class="archive">` and always set `width`, `height` and meaningful `alt` text. The public pages use plain `<img>` elements because image optimisation is disabled (`images.unoptimized` in `next.config.mjs`).
+- **Sequencing:** an album or story opens on one person or a small moment, then widens to the room, street or audience.
+- **Portraits:** board portraits use a shared circular crop with a fine outline. The homepage portrait carries a red outline, which inner pages repeat for featured people.
+- **Illustrations:** eight SVGs in `public/cksi/` (umbrella, megaphone, placard, radio, letter, testing, counselling, families). Use one per page or section as a wayfinding mark, not as decoration around every block.
+- **Films:** four short silent clips (`tent`, `classroom`, `debate`, `placards`). They play only on request and each needs a written description.
+- **Consent:** do not label people pictured as patients or volunteers. Confirm releases before publishing photographs of children or clinical settings.
 
 ## Components
 
-### Buttons
-Buttons should be substantial and high-contrast. The primary CTA uses the Primary Red (#E24B4A) with white text. Secondary buttons should use a ghost style (Near Black outline) or the Near Black background for high-priority secondary actions.
+| Class | Pattern |
+|---|---|
+| `.btn` | Primary pill button: red background, white text, 99px radius, minimum height 56px. One per task. |
+| `.textlink` | Secondary action: bold 15px text with an arrow icon, minimum height 48px. |
+| `.eyebrow` | Section label above a headline. |
+| `.sky` | Sky-blue panel for calm or interactive sections. |
+| `.archive`, `.photo`, `.shot`, `.frame-shot` | Photograph frames inside pages and albums. |
+| `.viewer`, `.filmstrip`, `.open-viewer`, `.grid-toggle` | Album photo viewer: thumbnails, arrow keys, swipe, Escape to close. Behaviour lives in `site-effects.tsx`. |
+| `.album-ref`, `.album-item` | Album covers and links in the gallery index. |
+| `.chapter`, `.chapter-name`, `.contents-link` | Long-page chapter navigation. |
+| `.notice`, `.pair-fields`, `.privacy`, `.done` | Form layout and states used by the contact, partnership, volunteer and donation forms. Error messages reuse `.notice` with `role="alert"`. |
 
-### Editorial Cards
-Cards are the primary vehicle for storytelling. They should feature generous internal padding (min 24px) and often include a "kicker" (a small, all-caps label in Plus Jakarta Sans) above the main headline.
+## Interactivity
 
-### Input Fields
-Inputs use the Warm White background with a subtle Grey border. On focus, the border transitions to Primary Red to provide clear feedback.
+- Designed pages are server components. Behaviour that the prototype handled with plain JavaScript lives in `site-effects.tsx` and binds to the rendered markup on each route change. Add new behaviour there and tear down listeners through the provided `AbortSignal`.
+- Real forms are client components in `components/contact`, `components/partnerships`, `components/volunteer` and `components/donate`. Pages receive them through a `formSlot` prop, for example `<ContactPage formSlot={<ContactForm />} />`. The forms use the `site.css` class names, not Tailwind.
+- Honour `prefers-reduced-motion`: the homepage hero starts paused and rotation stops when the visitor takes control.
+- Every page keeps the skip link (`<a href="#main" class="skip">`), visible focus states and labelled icon buttons.
 
-### Stats & Impact Counters
-Given the NGO nature, statistics are vital. These should use the Primary Red for the numerical value, set in the DM Serif Display font at a large scale, with a small Plus Jakarta Sans descriptor underneath.
+## Adding or changing a public page
 
-### Mobile Navigation
-Mobile navigation uses a top-positioned hamburger menu (☰) that opens a full-screen overlay with an accordion pattern for the three dropdown groups (About / Our Work / Get Involved). The Donate button is always visible at the bottom of the open mobile menu.
+1. Add or edit the page component in `components/cksi/pages/<name>.tsx`. Use semantic markup and `site.css` classes.
+2. Register the route in `components/cksi/route-map.ts` with its `data-page` key and `mainClass` (`"inside"` for inner pages).
+3. Create the App Router file under `app/` that renders the page component and sets metadata. Use `publicPageMetadata()` from [`lib/public-seo.ts`](lib/public-seo.ts) when the route belongs in `PUBLIC_PAGES` (which also feeds the sitemap).
+4. Put page-specific CSS in `site.css` under `.cksi-site:not(#cksi-scope)[data-page=<key>]`.
+5. Check the page at 375, 768, 1024 and 1440px, with reduced motion on, and with keyboard only.
 
----
+A new curated album or story goes in `designed-content.ts`, which drives `/gallery/albums/[key]` and `/blog/stories/[key]`. Database gallery events and blog posts render automatically through `EventLayout` and `ArticleLayout`.
 
-## Tailwind Color Tokens
+## Admin styling
 
-These map directly to tailwind.config.ts under 
-theme.extend.colors.cksi. Use these token names everywhere 
-in components — never use arbitrary hex values like bg-[#E24B4A].
+The admin area is outside `.cksi-site`, so the public stylesheet does not reach it. It uses:
 
-Primary actions & accents:
-  red: '#E24B4A'
-  red-hover: '#C94040'
-  red-light: '#FEE2E2'
-  red-muted: '#FEF2F2'
+- Tailwind with the `cksi` colour tokens in [`tailwind.config.ts`](tailwind.config.ts) and the shadcn CSS variables in [`app/globals.css`](app/globals.css).
+- shadcn/Radix primitives from [`components/ui/`](components/ui).
+- DM Serif Display and Plus Jakarta Sans loaded through `next/font` in `app/layout.tsx`.
 
-Blue panels & calm zones:
-  blue: '#EFF8FD'
-  blue-mid: '#C8E6F5'
-  blue-dark: '#0C4A6E'
+Keep admin changes in that system. Do not copy admin Tailwind patterns into public pages.
 
-Neutral structure:
-  grey: '#6B7280'
-  grey-light: '#E5E7EB'
-  grey-muted: '#9CA3AF'
-  grey-divider: '#F3F4F6'
+## Hard rules
 
-Page surfaces:
-  warm: '#FAF8F5'
-
-Dark sections:
-  dark: '#1C1917'
-  dark-card: '#242424'
-  dark-border: '#2D2D2D'
-  dark-surface: '#374151'
-
-Body text:
-  body: '#4B5563'
-
-## Section Background Rhythm
-
-Every page alternates section backgrounds in this exact 
-order to create visual rhythm as the user scrolls.
-Never use the same background color for two consecutive 
-sections — this is what separates a designed page from 
-a template.
-
-Standard alternation order:
-  1. Warm white (#FAF8F5)   — hero and opening sections
-  2. Light blue (#EFF8FD)   — calm, informational sections
-  3. Warm white (#FAF8F5)   — alternates back to neutral
-  4. Near black (#1C1917)   — high-impact: stats, CTAs
-  5. Warm white (#FAF8F5)   — returns to neutral before footer
-  6. Near black (#1C1917)   — footer
-
-Rules:
-- Red (#E24B4A) is NEVER a section background fill
-- White (#FFFFFF) is NEVER a page or section background
-- Near black (#1C1917) sections contain: stats strips, 
-  timelines, volunteer/donor CTAs, and the footer
-- Light blue (#EFF8FD) sections contain: about/mission panels, 
-  FAQ, partner info, hero panels for inner pages
-- Two consecutive dark sections: always put a warm white 
-  or light blue section between them
-
-## Eyebrow Labels
-
-Small uppercase labels that sit directly above h1 and h2 
-headings to introduce the section context.
-This is one of the most repeated patterns on the site.
-
-Style definition:
-  font-family: Plus Jakarta Sans
-  font-size: 11px
-  font-weight: 500
-  letter-spacing: 0.12em
-  text-transform: uppercase
-  color: #E24B4A (on light backgrounds)
-  color: #E24B4A (on dark backgrounds — same color works on both)
-
-Usage rules:
-- Every major section on every page opens with an eyebrow 
-  above the heading
-- Never use eyebrow labels below headings or in body copy
-- Never use them on card components (only on section level)
-- Never bold them — weight 500 is intentional, not 600 or 700
-
-Examples:
-  "WHO WE ARE"     → above "Our Story, Our Mission, Our People"
-  "OUR PROGRAMS"   → above "Awareness, Testing, and Counseling"
-  "TAKE ACTION"    → above "Get Involved with CKSI"
-  "WHAT WE DO"     → above "Our Programs"
-
-Tailwind utility class: .eyebrow (defined in globals.css)
-
-## Component Patterns
-
-### Stat blocks
-Used in hero sections, stats strips, and impact sections.
-  Number: DM Serif Display, large (36–56px), color: #E24B4A
-  Label:  Plus Jakarta Sans, 13–14px, color: #9CA3AF
-  Always stacked vertically — number above, label below
-  On dark sections: label color shifts to rgba(255,255,255,0.5)
-
-### Cards
-  Background: #FFFFFF
-  Border: 1px solid #E5E7EB
-  Border radius: 16px (rounded-card)
-  Padding: 24px minimum
-  No drop shadows — depth comes from border + bg contrast
-  Hover: scale(1.02) transition or border-color shift to 
-  #C8E6F5 — never a heavy shadow on hover
-
-### Icon containers
-  Small rounded containers that hold Lucide icons
-  On light bg: background #FEE2E2, icon color #E24B4A
-  On blue bg:  background #C8E6F5, icon color #0C4A6E
-  On dark bg:  background rgba(255,255,255,0.1), icon color white
-  Size: 36–44px, border-radius: 8px (rounded-icon)
-
-### Section headings
-  Always: eyebrow label → h2 (serif) → optional subtext
-  h2 color on light bg: #1C1917
-  h2 color on dark bg:  #FFFFFF
-  Subtext: Plus Jakarta Sans, 16px, #6B7280, max-width 560px
-  Centered or left-aligned depending on section layout
-
-## Hard Rules
-
-These rules are non-negotiable and apply to every component, 
-page, and layout decision in this project:
-
-Color rules:
-- NEVER use #FFFFFF as a page or section background
-  Always use #FAF8F5 (bg-cksi-warm) instead
-- NEVER use #000000 for any text
-  Always use #1C1917 (text-cksi-dark) instead
-- NEVER use red (#E24B4A) as a large background fill
-  Red appears only in: buttons, stat numbers, eyebrow labels, 
-  icon backgrounds (at low opacity), and small accent marks
-- NEVER use arbitrary Tailwind values like bg-[#E24B4A]
-  Always use the named token: bg-cksi-red
-
-Typography rules:
-- DM Serif Display applies to h1, h2, h3 ONLY
-  Never on body text, labels, buttons, or captions
-- Plus Jakarta Sans is the default for everything else
-- Never set headings in font-weight 700 or above — 
-  DM Serif Display at weight 400 carries its own visual weight
-
-Component rules:
-- Every button is pill-shaped (rounded-pill / border-radius 9999px)
-  No exceptions — no 8px radius buttons anywhere on this site
-- Use .btn-primary, .btn-ghost, .btn-ghost-white utility 
-  classes from globals.css — do not re-declare button styles inline
-- Cards never have box-shadow in resting state
-  Only use scale(1.02) or border color shift on hover
-- No glassmorphism anywhere on the site
-
-Performance rules:
-- No backdrop-filter or blur effects — 
-  too costly on mid-range Nigerian Android devices
-- All fonts load via next/font/google only — 
-  no <link> tags, no @import in CSS
-- Images always include width, height, and alt attributes
-- Use next/image for all images — never a raw <img> tag
-
-Architecture rules:
-- "use client" only when the component has: useState, 
-  useEffect, event handlers, or browser-only APIs
-- Server components by default for everything else
-- No inline styles — Tailwind classes only
-- No third-party UI component libraries unless already 
-  in package.json
+- Public pages: style with `site.css` classes and tokens. No Tailwind utilities, no inline styles, no hard-coded hex colours.
+- No `backdrop-filter`, blur or glassmorphism. They are too costly on the mid-range Android phones most visitors use.
+- Red is never a large background fill.
+- Serif headlines stay at weight 400.
+- Fonts load from `public/cksi/` only.
+- Every image has `width`, `height` and `alt`. Every film has a text description and never autoplays with sound.
+- `"use client"` only for components that need state, effects, event handlers or browser APIs.
+- Before publishing, confirm the organisation's official name, team titles, service details, reported figures and image permissions.

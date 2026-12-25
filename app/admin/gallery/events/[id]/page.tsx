@@ -127,9 +127,9 @@ export default function EventMediaViewer() {
 
       setEvent(eventData.event);
       setMediaItems(mediaData.media || []);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching event data:", error);
-      setError(error.message || "Failed to fetch event data");
+      setError((error instanceof Error && error.message) || "Failed to fetch event data");
 
       // Set demo data
       setEvent({
@@ -189,7 +189,7 @@ export default function EventMediaViewer() {
 
       // Show success message
       alert("Cover image updated successfully!");
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating cover image:", error);
       alert("Failed to update cover image. Please try again.");
     } finally {
@@ -213,7 +213,7 @@ export default function EventMediaViewer() {
       }
 
       setMediaItems((prev) => prev.filter((item) => item.id !== mediaId));
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error deleting media:", error);
       alert("Failed to delete media. Please try again.");
     }
@@ -242,7 +242,7 @@ export default function EventMediaViewer() {
           item.id === mediaId ? { ...item, isPublished: !currentStatus } : item
         )
       );
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating media status:", error);
       alert("Failed to update media status. Please try again.");
     }

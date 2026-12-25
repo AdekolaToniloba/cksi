@@ -119,7 +119,7 @@ export default function AdminLogin() {
                 Continue with Demo Mode
               </Button>
               <p className="text-xs text-muted-foreground text-center mt-2">
-                Demo mode uses sample data and doesn't require database setup
+                Demo mode uses sample data and doesn&apos;t require database setup
               </p>
             </div>
           </CardContent>

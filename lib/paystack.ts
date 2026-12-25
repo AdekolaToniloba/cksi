@@ -42,7 +42,7 @@ export interface PaystackVerifyResponse {
     channel: string;
     currency: string;
     ip_address: string;
-    metadata: any;
+    metadata: Record<string, unknown> | null;
     fees: number;
     customer: {
       id: number;
@@ -51,7 +51,7 @@ export interface PaystackVerifyResponse {
       email: string;
       customer_code: string;
       phone: string | null;
-      metadata: any;
+      metadata: Record<string, unknown> | null;
     };
     authorization: {
       authorization_code: string;
@@ -123,7 +123,7 @@ export class PaystackAPI {
     status?: string;
     from?: string;
     to?: string;
-  }): Promise<any> {
+  }): Promise<unknown> {
     const searchParams = new URLSearchParams();
 
     if (params?.perPage)

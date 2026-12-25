@@ -1,4 +1,11 @@
+import { existsSync } from "node:fs";
 import { afterEach, vi } from "vitest";
+
+// Local test database settings (TEST_DATABASE_URL / TEST_DIRECT_URL) live in the
+// git-ignored .env.test.local. Variables already set in the shell or CI win.
+if (existsSync(".env.test.local")) {
+  process.loadEnvFile(".env.test.local");
+}
 
 const DATABASE_VARIABLES = [
   ["TEST_DATABASE_URL", "DATABASE_URL"],
@@ -7,6 +14,18 @@ const DATABASE_VARIABLES = [
 
 const PROVIDER_CREDENTIAL_VARIABLES = [
   "PAYSTACK_SECRET_KEY",
+  "BACHS_API_KEY",
+  "BACHS_WEBHOOK_SECRET",
+  "BACHS_ACCOUNT_ID",
+  "BACHS_ENVIRONMENT",
+  "BACHS_LIVE_CHECKOUT_APPROVED",
+  "CRON_SECRET",
+  "EMAIL_SERVER_HOST",
+  "EMAIL_SERVER_PORT",
+  "EMAIL_SERVER_USER",
+  "EMAIL_SERVER_PASSWORD",
+  "EMAIL_FROM",
+  "EMAIL_REPLY_TO",
   "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY",
   "CLOUDINARY_URL",
   "CLOUDINARY_API_KEY",

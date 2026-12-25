@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
+      // "server-only" throws outside React Server Components; tests run in Node.
+      "server-only": fileURLToPath(new URL("./tests/setup/server-only.ts", import.meta.url)),
     },
   },
   test: {
@@ -15,7 +17,21 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary", "html"],
       reportsDirectory: "./coverage",
+      // Measure every backend source file, not only the ones tests happen to load.
+      include: ["app/api/**/*.ts", "lib/**/*.ts", "actions/**/*.ts", "middleware.ts"],
       exclude: ["tests/**", "vitest.config.ts"],
+      thresholds: {
+        // Repository-wide floor for backend code; raise it as coverage grows.
+        lines: 30,
+        branches: 30,
+        functions: 40,
+        // Security- and payment-critical code must stay well covered.
+        "lib/auth-helpers.ts": { lines: 75, branches: 75 },
+        "lib/rate-limit.ts": { lines: 85, branches: 70 },
+        "lib/utils/ip.ts": { lines: 95, branches: 80 },
+        "app/api/webhooks/**/*.ts": { lines: 90, branches: 85 },
+        "app/api/donations/**/*.ts": { lines: 85, branches: 70 },
+      },
     },
   },
 });

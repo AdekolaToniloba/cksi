@@ -5,11 +5,19 @@ import { VolunteerCapacity } from "@/types/volunteer";
 export const volunteerFormSchema = z.object({
   name: z
     .string()
-    .min(2, "Name must be at least 2 characters")
-    .max(100, "Name must be less than 100 characters")
-    .regex(
-      /^[a-zA-Z\s'-]+$/,
-      "Name can only contain letters, spaces, hyphens, and apostrophes"
+    .trim()
+    .transform((value) => value.normalize("NFC"))
+    .pipe(
+      z
+        .string()
+        .min(2, "Name must be at least 2 characters")
+        .max(100, "Name must be less than 100 characters")
+        // Any script's letters and combining marks (e.g. Adébáyọ̀, Ọlọ́run),
+        // spaces, apostrophes, hyphens and full stops.
+        .regex(
+          /^\p{L}[\p{L}\p{M}\s'’.-]*$/u,
+          "Name can only contain letters, spaces, hyphens, and apostrophes"
+        )
     ),
 
   email: z.string().email("Please enter a valid email address").toLowerCase(),

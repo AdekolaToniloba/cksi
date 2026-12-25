@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { blogPostSchema } from "@/utils/validation";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { getCurrentAdmin } from "@/lib/auth-helpers";
 import { z } from "zod";
 // import { PostStatus } from "@prisma/client";
 
@@ -23,7 +23,10 @@ export async function createBlogPost(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const session = await requireAdminAuth(); // Ensure security
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return { success: false, message: "Unauthorized" };
+    }
 
     // parse fields from FormData
     const rawData = {
@@ -69,7 +72,7 @@ export async function createBlogPost(
       data: {
         ...validated.data,
         slug,
-        authorId: session.user.id,
+        authorId: admin.id,
         publishedAt: validated.data.status === "PUBLISHED" ? new Date() : null,
       },
     });
@@ -89,7 +92,10 @@ export async function updateBlogPost(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    await requireAdminAuth();
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return { success: false, message: "Unauthorized" };
+    }
 
     const rawData = {
       title: formData.get("title"),
@@ -139,7 +145,10 @@ export async function updateBlogPost(
 
 export async function deleteBlogPost(id: string) {
   try {
-    await requireAdminAuth();
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return { success: false, error: "Unauthorized" };
+    }
     await prisma.blogPost.delete({ where: { id } });
     revalidatePath("/blog");
     revalidatePath("/admin/blog");

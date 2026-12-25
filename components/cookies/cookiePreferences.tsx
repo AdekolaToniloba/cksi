@@ -50,8 +50,8 @@ export function CookiePreferences() {
                 improve your experience while you navigate the site and inform
                 us on how the site is being used. You can choose to opt-out of
                 some types of cookies, however, this may impact your experience
-                on the site and the services we are able to provide. "Strictly
-                necessary cookies" are accepted by default because they are
+                on the site and the services we are able to provide. &quot;Strictly
+                necessary cookies&quot; are accepted by default because they are
                 essential for the working of basic functionalities of the
                 website.
               </p>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 import { v2 as cloudinary } from "cloudinary";
 type RouteParams = Promise<{ id: string; mediaId: string }>;
 
@@ -16,7 +16,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; mediaId: string }> } // FIX 1: Promise Type
 ) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     // FIX 2: Await params
     const { id, mediaId } = await params;
@@ -70,7 +71,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; mediaId: string }> }
 ) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
     const { id, mediaId } = await params;
 
     // Get media details first

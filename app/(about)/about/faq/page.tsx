@@ -1,18 +1,10 @@
-import { FaqHero } from "@/components/faq/faq-hero";
-import { FaqList } from "@/components/faq/faq-list";
-import { FaqCta } from "@/components/faq/faq-cta";
+import { publicPageMetadata } from "@/lib/public-seo";
+import { FaqPage } from "@/components/cksi/pages/faq";
 
-export const metadata = {
-  title: "FAQ | CKSI",
-  description: "Find answers to common questions about our organization, sickle cell disorder, and how you can make a difference in our community.",
-};
+export const metadata = publicPageMetadata("/about/faq");
 
-export default function FAQPage() {
+export default function Page() {
   return (
-    <main className="flex min-h-screen flex-col w-full">
-      <FaqHero />
-      <FaqList />
-      <FaqCta />
-    </main>
+    <FaqPage />
   );
 }

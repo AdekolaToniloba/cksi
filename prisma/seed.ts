@@ -4,22 +4,44 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+const MIN_PASSWORD_LENGTH = 12;
+
+// Development/test seeding only. Admin credentials must be supplied explicitly:
+//   SEED_ADMIN_EMAIL=dev@example.test SEED_ADMIN_PASSWORD='...' npx tsx prisma/seed.ts
+function readSeedAdmin() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to seed sample data with NODE_ENV=production.");
+  }
+
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD;
+
+  if (!email || !password || password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(
+      `Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (at least ${MIN_PASSWORD_LENGTH} characters).`
+    );
+  }
+
+  return { email, password };
+}
+
 async function main() {
-  // Create admin user
-  const hashedPassword = await bcrypt.hash("admin123", 10);
+  const { email, password } = readSeedAdmin();
+  const hashedPassword = await bcrypt.hash(password, 12);
 
   const adminUser = await prisma.user.upsert({
-    where: { email: "admin@cksi.org" },
+    where: { email },
     update: {},
     create: {
-      email: "admin@cksi.org",
+      email,
       name: "Admin User",
       password: hashedPassword,
       role: "ADMIN",
     },
+    select: { id: true, email: true },
   });
 
-  console.log({ adminUser });
+  console.log(`Seeded admin: ${adminUser.email}`);
 
   // Create sample blog post
   const blogPost = await prisma.blogPost.create({
@@ -37,7 +59,7 @@ async function main() {
     },
   });
 
-  console.log({ blogPost });
+  console.log(`Seeded blog post: ${blogPost.slug}`);
 
   // Create sample program
   const program = await prisma.program.create({
@@ -57,7 +79,7 @@ async function main() {
     },
   });
 
-  console.log({ program });
+  console.log(`Seeded program: ${program.slug}`);
 }
 
 main()

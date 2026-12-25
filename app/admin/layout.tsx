@@ -27,6 +27,7 @@ const navigation = [
   { name: "Media", href: "/admin/media", icon: ImageIcon },
   { name: "Homepage", href: "/admin/homepage", icon: Home },
   { name: "Donations", href: "/admin/donations", icon: DollarSign },
+  { name: "Bank Transfers", href: "/admin/donations/transfers", icon: DollarSign },
 ];
 
 export default function AdminLayout({

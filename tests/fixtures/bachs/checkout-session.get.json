@@ -1,0 +1,74 @@
+{
+  "checkout_id": "chk_pEt9yYqq9SFd7bOe",
+  "status": "open",
+  "mode": "payment",
+  "save_payment_method": false,
+  "recurring": null,
+  "payment_status": "requires_payment_method",
+  "source_type": "API",
+  "amount": "10000.00",
+  "currency": "NGN",
+  "reference": "cksi_contract_probe_1790528571",
+  "charge": {
+    "billing_reason": "purchase",
+    "line_items": null,
+    "subscription_id": null,
+    "invoice": null,
+    "payment_id": "ch_ce1a3f74139c4d13a9d5bf90fab0d391",
+    "reference": "cksi_contract_probe_1790528571",
+    "checkout_id": "chk_pEt9yYqq9SFd7bOe",
+    "status": "created",
+    "is_refundable": false,
+    "amount": "10000.00",
+    "amount_paid": "0.00",
+    "amount_remaining": "10000.00",
+    "currency": "NGN",
+    "fees": null,
+    "fee_usd": null,
+    "merchant_bears_cost": null,
+    "platform_fee": null,
+    "destination_amount": null,
+    "fee_paid_by": null,
+    "payment_method": null,
+    "channel": "api",
+    "narration": null,
+    "meta": {
+      "donation_id": "probe"
+    },
+    "message": "Created",
+    "customer": {
+      "name": "Test Customer",
+      "email": "customer@example.com"
+    },
+    "refunds": null,
+    "status_history": null,
+    "payment_method_details": null,
+    "created_at": "2026-09-27T17:02:52.798770Z",
+    "updated_at": "2026-09-27T17:02:52.798770Z",
+    "completed_at": null
+  },
+  "payment_method": null,
+  "customer": {
+    "id": "cust_d06ac4a061de4b408b788ed695b4f57b",
+    "email": "customer@example.com",
+    "name": "Test Customer"
+  },
+  "customer_details": {
+    "email": "customer@example.com",
+    "name": "Test Customer"
+  },
+  "success_url": "https://example.com/donate/success",
+  "cancel_url": "https://example.com/donate",
+  "products": null,
+  "billing_currency": "NGN",
+  "platform_fee": null,
+  "destination_amount": null,
+  "session_mode": null,
+  "metadata": {
+    "donation_id": "probe"
+  },
+  "created_at": "2026-09-27T17:02:52.759294Z",
+  "expires_at": "2026-09-27T17:32:52.759294Z",
+  "completed_at": null,
+  "updated_at": "2026-09-27T17:02:52.759294Z"
+}

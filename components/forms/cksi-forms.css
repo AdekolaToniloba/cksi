@@ -1,0 +1,6 @@
+/* Live-form additions the static mockup did not need: opt-in checkboxes and error text. */
+.sheet label.check{display:flex;align-items:flex-start;gap:10px;font-weight:500}
+.sheet label.check input{width:20px;height:20px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--red)}
+.sheet .form-error{color:var(--red)}
+/* State and Country are short enough to stay side by side on phones. */
+.cksi-site:not(#cksi-scope) .pair-fields.location-fields{grid-template-columns:repeat(2,minmax(0,1fr))}

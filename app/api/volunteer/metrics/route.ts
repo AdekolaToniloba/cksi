@@ -6,11 +6,16 @@ import {
   VolunteerStatus,
   VolunteerMetrics,
 } from "@/types/volunteer";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
+import { boundedIntParam } from "@/lib/validations/query";
 
 export async function GET(request: NextRequest) {
+  const authError = await requireAdminAuthAPI();
+  if (authError) return authError;
+
   try {
     const { searchParams } = new URL(request.url);
-    const days = parseInt(searchParams.get("days") || "30");
+    const days = boundedIntParam(searchParams.get("days"), { fallback: 30, min: 1, max: 366 });
 
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);

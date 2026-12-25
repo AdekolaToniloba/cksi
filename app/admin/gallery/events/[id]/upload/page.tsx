@@ -109,11 +109,22 @@ export default function MediaUploadPage() {
     );
   };
 
+  type UploadRouteResult = {
+    url: string;
+    publicId: string;
+    fileSize?: number;
+    width?: number;
+    height?: number;
+    duration?: number;
+    format?: string;
+    resourceType?: string;
+  };
+
   const uploadToCloudinary = async (
     file: File,
     eventId: string,
     mediaType: string
-  ): Promise<any> => {
+  ): Promise<UploadRouteResult> => {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("eventId", eventId);
@@ -183,11 +194,11 @@ export default function MediaUploadPage() {
         ...prev,
         completed: prev.completed + 1,
       }));
-    } catch (error: any) {
+    } catch (error) {
       console.error("Upload error:", error);
       updateFile(index, {
         status: "error",
-        error: error.message,
+        error: error instanceof Error ? error.message : "Upload failed",
         progress: 0,
       });
 

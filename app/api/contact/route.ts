@@ -31,84 +31,56 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
-import { rateLimit } from "@/lib/monitoring/middleware";
+import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { getClientIP } from "@/lib/utils/ip";
-
-function getGoogleSheetsClient() {
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
-      private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-    },
-    scopes: ["https://www.googleapis.com/auth/spreadsheets"],
-  });
-  return google.sheets({ version: "v4", auth });
-}
+import { appendSheetRow, SheetsNotConfiguredError } from "@/lib/google-sheets";
+import { CONTACT_SUBJECTS, contactSubmissionSchema } from "@/lib/validations/contact";
 
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting — 3 submissions per minute per IP
     const ip = getClientIP(request);
-    const { success } = rateLimit(ip, 3, 60 * 1000);
-    if (!success) {
+    const limit = await checkRateLimit(RATE_LIMITS.contact, ip);
+    if (!limit.success) {
       return NextResponse.json(
         { success: false, message: "Too many requests." },
-        { status: 429 }
+        { status: 429, headers: rateLimitHeaders(limit) }
       );
     }
 
-    const body = await request.json();
-    const { firstName, lastName, email, phone, subject, message } = body;
-
-    // Validation
-    if (!firstName || !lastName || !email || !subject || !message) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
       return NextResponse.json(
-        { success: false, message: "Please fill in all required fields." },
+        { success: false, message: "Invalid request body." },
         { status: 400 }
       );
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json(
-        { success: false, message: "Please enter a valid email address." },
-        { status: 400 }
-      );
-    }
-
-    if (message.length < 10) {
+    const parsed = contactSubmissionSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
         {
           success: false,
-          message: "Message must be at least 10 characters.",
+          message: parsed.error.errors[0]?.message ?? "Please check the form and try again.",
         },
         { status: 400 }
       );
     }
 
-    // Write to Google Sheets
-    const sheets = getGoogleSheetsClient();
-    const timestamp = new Date().toISOString();
+    const { firstName, lastName, email, phone, subject, message } = parsed.data;
 
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: process.env.CONTACT_SHEET_ID,
-      range: "Contact!A:H",
-      valueInputOption: "USER_ENTERED",
-      requestBody: {
-        values: [
-          [
-            timestamp, // Column A: Timestamp
-            firstName, // Column B: First Name
-            lastName, // Column C: Last Name
-            email, // Column D: Email
-            phone || "", // Column E: Phone (optional)
-            subject, // Column F: Subject
-            message, // Column G: Message
-            "New", // Column H: Status (for CKSI team to update)
-          ],
-        ],
-      },
-    });
+    await appendSheetRow(process.env.CONTACT_SHEET_ID, "Contact!A:H", [
+      new Date().toISOString(), // Column A: Timestamp
+      firstName, // Column B: First Name
+      lastName, // Column C: Last Name
+      email, // Column D: Email
+      phone || "", // Column E: Phone (optional)
+      CONTACT_SUBJECTS[subject], // Column F: Subject
+      message, // Column G: Message
+      "New", // Column H: Status (for CKSI team to update)
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -116,7 +88,19 @@ export async function POST(request: NextRequest) {
         "Thank you for reaching out. We will get back to you within 2 business days.",
     });
   } catch (error) {
-    console.error("[CONTACT API] Error:", error);
+    if (error instanceof SheetsNotConfiguredError) {
+      console.error("[CONTACT API] Contact destination is not configured");
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "The contact form is temporarily unavailable. Please reach us using the details on this page.",
+        },
+        { status: 503 }
+      );
+    }
+
+    console.error("[CONTACT API] Error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
       {
         success: false,

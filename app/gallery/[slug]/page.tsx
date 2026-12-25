@@ -1,11 +1,10 @@
-// app/gallery/[slug]/page.tsx
-// Individual gallery event page — server component.
-// Fetches event by slug and delegates rendering to GalleryEventDetail (client).
-
+// DB-backed gallery events (EventLayout). Curated albums from the approved HTML live at /gallery/albums/<key>.
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getGalleryEvent, formatCategory } from "@/lib/gallery";
-import { GalleryEventDetail } from "@/components/gallery/gallery-event-detail";
+import { getGalleryEvent, getEventCoverImage } from "@/lib/gallery";
+import { generateMetadata as createMetadata, siteUrl } from "@/lib/seo";
+import { StructuredData } from "@/components/seo/structured-data";
+import { EventLayout } from "@/components/cksi/event-layout";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -16,22 +15,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const event = await getGalleryEvent(slug);
 
   if (!event) {
-    return { title: "Event Not Found — CKSI" };
+    return createMetadata({
+      title: "Event Not Found — CKSI",
+      description: "This gallery event could not be found.",
+      url: `/gallery/${encodeURIComponent(slug)}`,
+      index: false,
+      follow: false,
+    });
   }
 
   const description =
-    event.description ??
+    event.description?.trim() ||
     `Photos and videos from ${event.title} by CKSI in ${event.location ?? "Nigeria"}.`;
 
-  return {
+  return createMetadata({
     title: `${event.title} — CKSI Gallery`,
     description,
-    openGraph: {
-      title: event.title,
-      description,
-      images: event.coverImage ? [{ url: event.coverImage }] : [],
-    },
-  };
+    url: `/gallery/${encodeURIComponent(event.slug)}`,
+    image: getEventCoverImage(event) || undefined,
+  });
 }
 
 export default async function GalleryEventPage({ params }: Props) {
@@ -40,5 +42,20 @@ export default async function GalleryEventPage({ params }: Props) {
 
   if (!event) notFound();
 
-  return <GalleryEventDetail event={event} />;
+  return (
+    <>
+      <StructuredData
+        data={{
+          "@context": "https://schema.org",
+          "@type": "ImageGallery",
+          name: event.title,
+          description: event.description || undefined,
+          url: siteUrl(`/gallery/${encodeURIComponent(event.slug)}`),
+          image: getEventCoverImage(event) || undefined,
+          datePublished: event.createdAt,
+        }}
+      />
+      <EventLayout event={event} />
+    </>
+  );
 }

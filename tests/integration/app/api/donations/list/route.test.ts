@@ -6,6 +6,9 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    user: {
+      findUnique: vi.fn(),
+    },
     donation: {
       findMany: vi.fn(),
       count: vi.fn(),
@@ -17,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/monitoring/logger", () => ({
   logger: {
     info: vi.fn(),
+    warn: vi.fn(),
     error: vi.fn(),
   },
 }));
@@ -34,11 +38,13 @@ import { prisma } from "@/lib/prisma";
 import {
   adminSession,
   anonymousSession,
+  mockCurrentRole,
   mockSession,
   userSession,
 } from "@/tests/helpers/auth";
 import {
   expectAdminJsonSuccess,
+  expectForbidden,
   expectUnauthorized,
 } from "@/tests/helpers/assertions";
 import { createRouteRequest } from "@/tests/helpers/routes";
@@ -54,20 +60,38 @@ describe("GET /api/donations/list", () => {
     const response = await GET(createRouteRequest("/api/donations/list"));
     const body = await expectUnauthorized(response);
 
-    expect(body.error).toBe("Unauthorized. Admin access required.");
+    expect(body.error).toBe("Authentication required.");
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.donation.findMany).not.toHaveBeenCalled();
   });
 
-  it("rejects non-admin sessions with the current API guard", async () => {
+  it("rejects signed-in non-admins with 403", async () => {
     mockSession(userSession);
+    mockCurrentRole(vi.mocked(prisma.user.findUnique), "USER", userSession);
 
     const response = await GET(createRouteRequest("/api/donations/list"));
-    const body = await expectUnauthorized(response);
+    const body = await expectForbidden(response);
 
-    expect(body.error).toBe("Unauthorized. Admin access required.");
+    expect(body.error).toBe("Admin access required.");
+    expect(prisma.donation.findMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects an admin whose role was revoked after sign-in", async () => {
+    mockSession(adminSession);
+    mockCurrentRole(vi.mocked(prisma.user.findUnique), "USER");
+
+    const response = await GET(createRouteRequest("/api/donations/list"));
+    await expectForbidden(response);
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: adminSession.user.id } })
+    );
+    expect(prisma.donation.findMany).not.toHaveBeenCalled();
   });
 
   it("allows admins to call the route with query params", async () => {
     mockSession(adminSession);
+    mockCurrentRole(vi.mocked(prisma.user.findUnique), "ADMIN");
     vi.mocked(prisma.donation.findMany).mockResolvedValue([
       {
         id: "donation_123",
@@ -75,7 +99,12 @@ describe("GET /api/donations/list", () => {
         donorEmail: "ada@example.test",
         donorPhone: null,
         amount: 2500,
+        amountMinor: BigInt(250000),
         currency: "NGN",
+        provider: "PAYSTACK",
+        method: null,
+        receiptRequested: false,
+        confirmedAt: null,
         status: "COMPLETED",
         donationType: "ONE_TIME",
         paymentReference: "ref_123",

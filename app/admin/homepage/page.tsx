@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { HomepageContent, HeroCarousel, MediaType } from "@/types";
-import { MediaUpload } from "@/components/media-upload";
+import { MediaUpload, type CloudinaryUploadResult } from "@/components/media-upload";
 import { Save, Edit, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -67,7 +67,7 @@ export default function HomepageManagement() {
       const result = await response.json();
 
       if (result.success) {
-        const data = result.data;
+        const data: HomepageContent[] = result.data;
 
         if (data.length === 0) {
           const defaultSections = [
@@ -82,7 +82,7 @@ export default function HomepageManagement() {
           return;
         }
 
-        const grouped = data.reduce((acc, item) => {
+        const grouped = data.reduce<ContentSection[]>((acc, item) => {
           const existingSection = acc.find(
             (section) => section.section === item.section
           );
@@ -93,12 +93,12 @@ export default function HomepageManagement() {
               section: item.section,
               title: item.section
                 .replace(/_/g, " ")
-                .replace(/\b\w/g, (l) => l.toUpperCase()),
+                .replace(/\b\w/g, (l: string) => l.toUpperCase()),
               items: [item],
             });
           }
           return acc;
-        }, [] as ContentSection[]);
+        }, []);
 
         setContentSections(grouped);
       } else {
@@ -343,7 +343,7 @@ export default function HomepageManagement() {
     }
   };
 
-  const handleMediaUpload = (result: any) => {
+  const handleMediaUpload = (result: CloudinaryUploadResult) => {
     setHeroFormData((prev) => ({
       ...prev,
       mediaUrl: result.secure_url,

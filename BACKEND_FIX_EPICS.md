@@ -1,5 +1,7 @@
 # CKSI Backend Fix Epics
 
+> Updated implementation direction: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) incorporates the September audit findings and the agreed direct UBA transfer plus Bachs NGN/USD card donation scope. Its donation section supersedes the Paystack implementation direction below; existing task completion records remain historical evidence.
+
 ## Purpose
 
 This document converts the findings in `BACKEND_AUDIT_CKSI.md` into an ordered implementation backlog. Each task is intended to be small enough to implement, review, test, and deploy independently.

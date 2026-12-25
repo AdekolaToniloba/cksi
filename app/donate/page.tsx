@@ -1,37 +1,25 @@
-import type { Metadata } from "next";
-import { DonateHero } from "@/components/donate/donate-hero";
+import { publicPageMetadata } from "@/lib/public-seo";
 import { DonateForm } from "@/components/donate/donate-form";
-import { DonateInfo } from "@/components/donate/donate-info";
+import { getBachsConfig } from "@/lib/payments/bachs/config";
+import { getPublishedBankDetails } from "@/lib/donations/bank-details";
+import { DonatePage } from "@/components/cksi/pages/donate";
 
-export const metadata: Metadata = {
-  title: "Donate - CKSI",
-  description: "Support our mission to improve the lives of individuals and families affected by sickle cell disorder across Nigeria.",
-};
+export const metadata = publicPageMetadata("/donate");
 
-export default function DonatePage() {
+function cardCheckoutAvailable(): boolean {
+  try {
+    return getBachsConfig().checkoutEnabled;
+  } catch {
+    return false;
+  }
+}
+
+export default async function DonateRoute({ searchParams }: { searchParams: Promise<{ cancelled?: string }> }) {
+  const { cancelled } = await searchParams;
+  // Live checkout form (real card checkout, published-bank guard, transfer notice) fills the design's form slot.
   return (
-    <main className="min-h-screen bg-[#FAF8F5]">
-      {/* Top Banner */}
-      <DonateHero />
-
-      {/* Main Content Layout */}
-      <section className="py-16 md:py-24">
-        <div className="container px-4 md:px-6 mx-auto max-w-[1200px]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-            
-            {/* Left Column: Form */}
-            <div className="lg:col-span-7 w-full max-w-2xl mx-auto lg:max-w-none">
-              <DonateForm />
-            </div>
-
-            {/* Right Column: Info & Transparency */}
-            <div className="lg:col-span-5 w-full max-w-2xl mx-auto lg:max-w-none">
-              <DonateInfo />
-            </div>
-
-          </div>
-        </div>
-      </section>
-    </main>
+    <DonatePage
+      formSlot={<DonateForm cardAvailable={cardCheckoutAvailable()} bankDetails={getPublishedBankDetails()} cancelled={cancelled === "1"} />}
+    />
   );
 }

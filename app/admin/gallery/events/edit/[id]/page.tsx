@@ -70,10 +70,11 @@ export default function EditEventPage() {
   ];
 
   // Redirect to login if not authenticated
-  if (status === "unauthenticated") {
-    router.push("/admin/login");
-    return null;
-  }
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      router.push("/admin/login");
+    }
+  }, [status, router]);
 
   useEffect(() => {
     if (session?.user && eventId) {
@@ -105,9 +106,9 @@ export default function EditEventPage() {
       });
 
       setCoverImagePreview(event.coverImage);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching event:", error);
-      setError(error.message || "Failed to fetch event");
+      setError((error instanceof Error && error.message) || "Failed to fetch event");
     } finally {
       setIsLoading(false);
     }
@@ -153,9 +154,9 @@ export default function EditEventPage() {
 
       // Auto-hide success message after 3 seconds
       setTimeout(() => setSuccess(null), 3000);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating event:", error);
-      setError(error.message || "Failed to update event");
+      setError((error instanceof Error && error.message) || "Failed to update event");
     } finally {
       setIsSubmitting(false);
     }
@@ -181,9 +182,9 @@ export default function EditEventPage() {
 
       // Redirect to gallery
       router.push("/admin/gallery");
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error deleting event:", error);
-      setError(error.message || "Failed to delete event");
+      setError((error instanceof Error && error.message) || "Failed to delete event");
     }
   };
 
@@ -216,6 +217,10 @@ export default function EditEventPage() {
     }));
     setCoverImagePreview(mediaUrl);
   };
+
+  if (status === "unauthenticated") {
+    return null;
+  }
 
   if (status === "loading" || isLoading) {
     return (

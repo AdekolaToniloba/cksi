@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -187,23 +187,167 @@ model Volunteer {
 }
 
 model Donation {
-  id                String         @id @default(cuid())
+  id                String          @id @default(cuid())
   donorName         String?
   donorEmail        String
   donorPhone        String?
+  /// Legacy floating-point amount in major units. Kept during the BASE-05
+  /// expand/migrate/contract migration; read `amountMinor` instead.
   amount            Float
-  currency          String         @default("NGN")
+  /// Exact amount in minor units (kobo for NGN, cents for USD).
+  amountMinor       BigInt?
+  currency          String          @default("NGN")
   campaignId        String?
-  paymentReference  String         @unique
+  paymentReference  String          @unique
   paystackReference String?
-  status            DonationStatus @default(PENDING)
-  isAnonymous       Boolean        @default(false)
-  donationType      DonationType   @default(ONE_TIME)
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  provider          PaymentProvider @default(PAYSTACK)
+  method            DonationMethod?
+  status            DonationStatus  @default(PENDING)
+  isAnonymous       Boolean         @default(false)
+  donationType      DonationType    @default(ONE_TIME)
+  receiptRequested  Boolean         @default(false)
+  confirmedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  paymentAttempts       PaymentAttempt[]
+  transferNotifications TransferNotification[]
+  transferConfirmation  ManualTransferConfirmation?
+  receiptDeliveries     ReceiptDelivery[]
 
   @@index([donorEmail])
   @@index([status])
+  @@index([provider, status])
+}
+
+/// One provider checkout for a donation. A donation may need several attempts
+/// (for example after a checkout expires); only central reconciliation marks
+/// an attempt, and through it the donation, as paid.
+model PaymentAttempt {
+  id                    String               @id @default(cuid())
+  donationId            String
+  provider              PaymentProvider
+  environment           PaymentEnvironment
+  /// Immutable reference sent to the provider; unique per provider account.
+  reference             String               @unique
+  idempotencyKey        String               @unique
+  method                DonationMethod
+  expectedAmountMinor   BigInt
+  currency              String
+  status                PaymentAttemptStatus @default(CREATED)
+  /// SHA-256 of the donor's status token; the raw token is never stored.
+  statusTokenHash       String               @unique
+  providerCheckoutId    String?
+  checkoutUrl           String?
+  checkoutExpiresAt     DateTime?
+  providerPaymentId     String?
+  receivedAmountMinor   BigInt?
+  receivedCurrency      String?
+  feeAmountMinor        BigInt?
+  feeCurrency           String?
+  settlementAmountMinor BigInt?
+  settlementCurrency    String?
+  reviewReason          String?
+  lastProviderStatus    String?
+  confirmedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, environment, providerCheckoutId])
+  @@unique([provider, environment, providerPaymentId])
+  @@index([donationId])
+  @@index([status, createdAt])
+}
+
+/// Every verified provider webhook delivery, deduplicated by event id.
+model WebhookEvent {
+  id          String             @id @default(cuid())
+  provider    PaymentProvider
+  environment PaymentEnvironment
+  eventId     String
+  type        String
+  /// Minimized copy: identifiers, status and amounts only, no payer details.
+  summary     Json
+  outcome     String?
+  receivedAt  DateTime           @default(now())
+  processedAt DateTime?
+
+  @@unique([provider, environment, eventId])
+  @@index([type, receivedAt])
+}
+
+/// A donor's "I've made a transfer" claim. Unverified until an admin matches
+/// it to CKSI's bank statement; it never counts as a paid donation by itself.
+model TransferNotification {
+  id           String                     @id @default(cuid())
+  donationId   String?
+  amountMinor  BigInt
+  currency     String                     @default("NGN")
+  transferDate DateTime
+  senderName   String
+  email        String
+  status       TransferNotificationStatus @default(UNVERIFIED)
+  reviewNote   String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime                   @default(now())
+
+  donation     Donation?                   @relation(fields: [donationId], references: [id], onDelete: SetNull)
+  confirmation ManualTransferConfirmation?
+
+  @@index([status, createdAt])
+}
+
+/// An admin's confirmation that money arrived in CKSI's bank account, recorded
+/// from the statement. The bank transaction reference can be used only once.
+model ManualTransferConfirmation {
+  id                 String   @id @default(cuid())
+  donationId         String   @unique
+  notificationId     String?  @unique
+  bankTransactionRef String   @unique
+  amountMinor        BigInt
+  currency           String   @default("NGN")
+  receivedAt         DateTime
+  note               String?
+  confirmedById      String
+  createdAt          DateTime @default(now())
+
+  donation     Donation              @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  notification TransferNotification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+}
+
+/// Receipt outbox: at most one receipt per confirmed economic payment.
+model ReceiptDelivery {
+  id         String        @id @default(cuid())
+  donationId String
+  paymentKey String        @unique
+  email      String
+  status     ReceiptStatus @default(PENDING)
+  attempts   Int           @default(0)
+  lastError  String?
+  sentAt     DateTime?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+}
+
+/// Who did what to sensitive records (confirmations, rejections, exports).
+model AdminAuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
 }
 
 model HomepageContent {
@@ -267,4 +411,44 @@ enum DonationStatus {
 enum DonationType {
   ONE_TIME
   MONTHLY
+}
+
+enum PaymentProvider {
+  PAYSTACK
+  BACHS
+  BANK_TRANSFER
+}
+
+enum PaymentEnvironment {
+  SANDBOX
+  LIVE
+}
+
+enum DonationMethod {
+  NGN_CARD
+  USD_CARD
+  BANK_TRANSFER
+}
+
+enum PaymentAttemptStatus {
+  CREATED
+  CHECKOUT_OPEN
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  REVIEW_REQUIRED
+  CREATION_FAILED
+}
+
+enum TransferNotificationStatus {
+  UNVERIFIED
+  MATCHED
+  REJECTED
+}
+
+enum ReceiptStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
 }

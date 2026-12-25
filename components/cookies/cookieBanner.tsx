@@ -22,10 +22,10 @@ export function CookieBanner() {
               We use strictly necessary cookies to make our site work. We and
               our partners also use (with your consent) additional cookies and
               similar technologies to collect information when you interact with
-              our site to improve your experience. By clicking "Accept All," you
+              our site to improve your experience. By clicking &quot;Accept All,&quot; you
               consent to the placement of these additional cookies and similar
               technologies. You can change and manage your cookie settings at
-              any time by clicking "Manage Cookies". By using the site you
+              any time by clicking &quot;Manage Cookies&quot;. By using the site you
               acknowledge the privacy practices described in our{" "}
               <a href="/privacy" className="text-blue-600 hover:underline">
                 Privacy & Cookies Notice

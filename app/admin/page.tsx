@@ -104,9 +104,9 @@ export default function AdminDashboard() {
         totalDonations: donationStats.totalAmount || 0,
         recentDonations: donationStats.recent || [],
       });
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching stats:", error);
-      setError(error.message || "Failed to connect to database");
+      setError((error instanceof Error && error.message) || "Failed to connect to database");
 
       // Set demo data for preview when there's an error
       setStats({

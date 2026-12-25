@@ -1,0 +1,21 @@
+{
+  "checkout_id": "chk_pEt9yYqq9SFd7bOe",
+  "mode": "payment",
+  "save_payment_method": false,
+  "recurring": null,
+  "status": "open",
+  "source_type": "API",
+  "amount": "10000.00",
+  "currency": "NGN",
+  "reference": "cksi_contract_probe_1790528571",
+  "checkout_url": "https://sandbox-checkout.bachs.io/c/Rgcl9ZocTrV4UHM",
+  "client_secret": null,
+  "products": null,
+  "billing_currency": "NGN",
+  "platform_fee": null,
+  "destination_amount": null,
+  "expires_at": "2026-09-27T17:32:52.759294Z",
+  "created_at": "2026-09-27T17:02:52.759294Z",
+  "available_payment_methods": null,
+  "excluded_payment_methods": null
+}

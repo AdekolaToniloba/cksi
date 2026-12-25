@@ -1,21 +1,27 @@
-import { HeroSection } from "@/components/hero-section";
-import { MissionSection } from "@/components/mission-section";
-import { ProgramsTeaserSection } from "@/components/programs-teaser-section";
-import { VolunteerSection } from "@/components/volunteer/volunteer-section";
-import { FeaturedUpdates } from "@/components/home/featured-updates";
+// / → design-review/homepage.html
+import { publicPageMetadata } from "@/lib/public-seo";
+import { HomePage } from "@/components/cksi/pages/homepage";
+import { generateStructuredData, SITE_URL, SITE_NAME } from "@/lib/seo";
+import { StructuredData } from "@/components/seo/structured-data";
 
-export default function HomePage() {
+export const metadata = publicPageMetadata("/");
+
+export default function Page() {
   return (
-    <main className="min-h-screen">
-      <HeroSection />
-      <MissionSection />
-      <ProgramsTeaserSection />
-
-      <div className="space-y-0">
-        {/* FeaturedUpdates: server component — fetches 3 latest gallery events */}
-        <FeaturedUpdates />
-        <VolunteerSection />
-      </div>
-    </main>
+    <>
+      <StructuredData data={generateStructuredData("Organization", {})} />
+      <StructuredData
+        data={{
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "@id": `${SITE_URL}/#website`,
+          url: SITE_URL,
+          name: SITE_NAME,
+          publisher: { "@id": `${SITE_URL}/#organization` },
+          inLanguage: "en-NG",
+        }}
+      />
+      <HomePage />
+    </>
   );
 }

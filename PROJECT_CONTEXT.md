@@ -1,5 +1,20 @@
 # CKSI Project Context
 
+> Analytics update: the public site uses consent-gated Google Tag Manager via
+> `NEXT_PUBLIC_GTM_ID`, replacing the direct GA loader. See [ANALYTICS.md](ANALYTICS.md)
+> for container configuration and privacy exclusions.
+
+> Public SEO update: production canonicals now use `https://cksi.org`; public
+> metadata, structured data and the served sitemap/robots endpoints are described
+> in [SEO.md](SEO.md). Admin/auth page files remain unchanged. Some historical
+> observations below predate the remediation work.
+
+> UI update (2026-12-25): the public site now uses the illustrated editorial
+> design in `components/cksi/`, described in [DESIGN.md](DESIGN.md). The old
+> Tailwind public components, `data/` placeholder content and old leadership
+> images were removed. Frontend sections below were refreshed on that date;
+> backend sections still reflect the 2026-06-23 analysis unless noted.
+
 ## Document Metadata
 
 | Field | Value |
@@ -9,7 +24,8 @@
 | Git branch | `dev` |
 | Commit | `8e79872e72cc09b8ebeb0f2aee20c3d1c7d26af2` |
 | Working tree | Pre-existing/user-owned changes preserved: `components/layout/header/navbar.tsx`, `prisma/schema.prisma`, and untracked planning/context documents. BE-0001 adds the Vitest toolchain, test environment/docs, sample tests, and a test-only GitHub Actions workflow. BE-0002 adds reusable `tests/helpers` auth/request/assertion utilities plus route tests for admin auth and validation paths. BE-0003 adds reusable provider fixtures and focused Paystack, Cloudinary, and Google Sheets tests. |
-| Package manager | pnpm, lockfile [`pnpm-lock.yaml`](pnpm-lock.yaml) |
+| Frontend refresh | 2026-12-25 at commit `19717b4` plus the uncommitted working tree on `dev`. The public UI was replaced; `components/layout/header/navbar.tsx` mentioned above no longer exists. |
+| Package manager | npm, lockfile [`package-lock.json`](package-lock.json) |
 | Framework | Next.js 15.2.8, React/React DOM 19.2.0, TypeScript 5 |
 | Database tooling | Prisma 5.22.0, PostgreSQL |
 | Commands run | `pnpm test tests/unit/helpers/backend-test-helpers.test.ts tests/integration/app/api/donations/list/route.test.ts tests/integration/app/api/volunteer/route.test.ts`; `pnpm test tests/unit/lib/paystack.test.ts tests/integration/app/api/webhooks/paystack/route.test.ts tests/integration/app/api/storage/cloudinary/upload/route.test.ts tests/integration/app/api/google-sheets-routes.test.ts`; `pnpm test`; `CI=1 pnpm test`; `pnpm test:coverage`; `pnpm exec tsc --noEmit --pretty false -p tsconfig.test.json`; `pnpm exec tsc --noEmit --pretty false --incremental false`; `CI=1 pnpm lint`; `pnpm build` |
@@ -27,7 +43,7 @@ Status labels used below:
 
 The application uses the Next.js App Router as both frontend and backend. Server Components perform several direct Prisma reads, Client Components call route handlers with `fetch`, server actions mutate blog data, and route handlers integrate PostgreSQL, Paystack, Cloudinary, and Google Sheets. This is a working full-stack monolith, but its backend layering is inconsistent: direct Prisma access, service classes, query helpers, and provider calls coexist. Two Prisma singleton modules are active.
 
-The codebase is at prototype-to-early-production maturity. Strong foundations include Prisma relations, NextAuth credentials/JWT sessions, Zod validation in volunteer and blog flows, Paystack webhook signature verification, responsive Tailwind layouts, shadcn/Radix primitives, and some caching/rate limiting. Highest-risk constraints are:
+The codebase is at prototype-to-early-production maturity. Strong foundations include Prisma relations, NextAuth credentials/JWT sessions, Zod validation in volunteer and blog flows, Paystack webhook signature verification, a bespoke responsive public design system ([`DESIGN.md`](DESIGN.md)), shadcn/Radix primitives in the admin area, and some caching/rate limiting. Highest-risk constraints are:
 
 1. Payment verification does not bind Paystack reference, amount, currency, and donor identity to the local donation.
 2. Several private or mutating APIs have no server-side admin guard.
@@ -44,11 +60,11 @@ Future work must follow [`RULES.md`](RULES.md) and the target flow in [`BACKEND_
 | Actor | Confirmed capabilities | Boundaries and gaps |
 |---|---|---|
 | Public visitor | Browse informational pages, blog, gallery, and static program/work content | No account is required. Some routes show fallback/demo content when backend reads fail, masking outages. |
-| Donor | Create a pending donation and complete Paystack Inline checkout | Browser initiates Paystack. Donation verification integrity is incomplete; monthly selection does not create a real subscription. |
+| Donor | Card gift through Bachs checkout (`/api/donations/checkout`) or a naira bank transfer with a transfer notice (`/api/donations/transfer-notification`) | The public form was rebuilt with the new UI. Card checkout is shown only when Bachs is configured; bank details come from `lib/donations/bank-details.ts`. Backend reconciliation details are in [`REMEDIATION_PLAN.md`](REMEDIATION_PLAN.md). |
 | Volunteer applicant | Submit personal/contact data and volunteering preferences | Server Zod validation and a 24-hour duplicate check exist. No confirmation email is implemented. |
-| Contact submitter | Fill the visible contact form | **Confirmed gap:** the rendered form only simulates submission; it does not call `/api/contact`. |
-| Newsletter subscriber | Open a Substack subscription page from newsletter UI | `/api/newsletter` writes to Google Sheets but no inspected UI calls it. |
-| Partnership submitter | Fill a partnership proposal form | **Confirmed gap:** submission is simulated and not persisted or sent. |
+| Contact submitter | Fill the contact form on `/contact` | The form posts to `/api/contact` and shows a success or error state. |
+| Newsletter subscriber | Submit an email through `NewsletterSignupForm` | The form posts to `/api/newsletter`. It is currently mounted only on `/directory`, not in the site footer. |
+| Partnership submitter | Fill the partnership form on `/partnerships` | The form posts to `/api/contact` (partnership subject); there is no separate partnership store. |
 | Administrator | Credentials login; blog/gallery/homepage/donation/volunteer management | Middleware protects `/admin/**` pages. API authorization is route-by-route and incomplete. |
 | Paystack | Sends signed webhook events; serves verification API and Inline checkout | Webhook signature is verified, but event processing is not durably idempotent. |
 | Cloudinary | Stores images/videos and returns media metadata | Upload and DB finalization are two independent steps; cleanup is incomplete. |
@@ -62,21 +78,22 @@ Versions below use installed lockfile versions where material.
 | Layer | Technology/package | Version | Purpose | Configuration/evidence |
 |---|---|---:|---|---|
 | Framework | Next.js | 15.2.8 | App Router, route handlers, server actions, build/runtime | [`package.json`](package.json), [`next.config.mjs`](next.config.mjs) |
-| UI runtime | React / React DOM | 19.2.0 | Server and Client Components | [`pnpm-lock.yaml`](pnpm-lock.yaml) |
+| UI runtime | React / React DOM | 19.2.0 | Server and Client Components | [`package-lock.json`](package-lock.json) |
 | Language | TypeScript | 5.x | Strict typed application code | [`tsconfig.json`](tsconfig.json) |
-| Styling | Tailwind CSS | 3.4.18 installed | Utilities and CKSI tokens | [`tailwind.config.ts`](tailwind.config.ts), [`app/globals.css`](app/globals.css) |
-| UI primitives | shadcn/ui + Radix | mixed pinned versions | Forms, dialogs, sheets, tables, menus | [`components/ui/`](components/ui), [`components.json`](components.json) |
-| Icons | Lucide React | 0.454.0 installed | Interface icons | component imports |
-| Motion | Framer Motion | 12.23.25 installed | Nav, carousel, page/card transitions | client components |
-| Forms | React Hook Form | 7.67.0 installed | Blog and volunteer forms | [`components/blog/blog-form.tsx`](components/blog/blog-form.tsx), [`components/volunteer/volunteer-form.tsx`](components/volunteer/volunteer-form.tsx) |
+| Public styling | Scoped global stylesheet | project code | Public site design system, ported from the approved HTML prototype | [`components/cksi/site.css`](components/cksi/site.css), [`DESIGN.md`](DESIGN.md) |
+| Admin styling | Tailwind CSS | 3.4.18 installed | Admin utilities, `cksi` tokens and shadcn variables; has no visible effect inside the public shell | [`tailwind.config.ts`](tailwind.config.ts), [`app/globals.css`](app/globals.css) |
+| UI primitives | shadcn/ui + Radix | mixed pinned versions | Admin dialogs, tables, selects, menus; many generated primitives are unused | [`components/ui/`](components/ui), [`components.json`](components.json) |
+| Icons | Lucide | 0.454.0 installed | Inline Lucide SVG markup on public pages; `lucide-react` in admin | [`components/cksi/icons.tsx`](components/cksi/icons.tsx) |
+| Motion | CSS transitions + `site-effects.tsx`; Framer Motion | 12.23.25 installed | Public motion is CSS plus small DOM effects; Framer Motion remains only in [`app/loading.tsx`](app/loading.tsx) | [`components/cksi/site-effects.tsx`](components/cksi/site-effects.tsx) |
+| Forms | Controlled React state; React Hook Form | 7.67.0 installed | Public forms use controlled React state; the volunteer form validates with the shared Zod schema. React Hook Form remains in the admin blog form | [`components/volunteer/volunteer-form.tsx`](components/volunteer/volunteer-form.tsx), [`components/blog/blog-form.tsx`](components/blog/blog-form.tsx) |
 | Validation | Zod | 3.25.76 installed | Auth, volunteer, blog schemas; partial shared schemas | [`lib/validations/volunteer.ts`](lib/validations/volunteer.ts), [`utils/validation.ts`](utils/validation.ts) |
 | Database | PostgreSQL + Prisma | Prisma 5.22.0 | Relational persistence and queries | [`prisma/schema.prisma`](prisma/schema.prisma) |
 | Auth | NextAuth credentials + bcryptjs | NextAuth 4.24.13 | Admin login, JWT session, role propagation | [`lib/auth.ts`](lib/auth.ts), [`middleware.ts`](middleware.ts) |
 | Rich text | Tiptap | 3.11.1 | Blog authoring | [`components/blog/tiptap-editor.tsx`](components/blog/tiptap-editor.tsx) |
 | Media | Cloudinary | SDK 2.8.0 installed | Image/video storage, transformations, deletion | [`lib/cloudinary.ts`](lib/cloudinary.ts), upload routes/components |
-| Payments | Paystack HTTP/Inline | external | Donation checkout, verification, webhook events | [`components/donate/donate-form.tsx`](components/donate/donate-form.tsx), [`app/api/webhooks/paystack/route.ts`](app/api/webhooks/paystack/route.ts) |
+| Payments | Bachs card checkout; direct bank transfer; legacy Paystack routes | external | Public donation form uses Bachs and transfer notices; Paystack routes remain under `app/api/` | [`components/donate/donate-form.tsx`](components/donate/donate-form.tsx), [`lib/payments/`](lib/payments), [`app/api/webhooks/`](app/api/webhooks) |
 | Forms storage | Google Sheets API | googleapis 171.4.0 | Contact/newsletter row append | contact/newsletter routes |
-| Analytics | Google Analytics / GTM helpers | `@next/third-parties` 16.0.6 installed | Page analytics and donation events | [`app/layout.tsx`](app/layout.tsx), donate form |
+| Analytics | Google Tag Manager, consent-gated | `@next/third-parties` 16.0.6 installed | Loaded by `CookieProvider` only after analytics consent | [`components/cookies/CookieProvider.tsx`](components/cookies/CookieProvider.tsx), [`ANALYTICS.md`](ANALYTICS.md) |
 | Client global state | Zustand | 5.0.9 installed | Global alert-dialog store only | [`hooks/use-alert-dialog.tsx`](hooks/use-alert-dialog.tsx) |
 | Monitoring | Custom in-memory logger/metrics | project code | Console logging, health, counters | [`lib/monitoring/`](lib/monitoring) |
 | Rate limiting | In-memory `Map`; Upstash packages unused | project code | Per-process request limits | [`lib/monitoring/middleware.ts`](lib/monitoring/middleware.ts) |
@@ -89,38 +106,40 @@ Versions below use installed lockfile versions where material.
 | [`app/`](app) | App Router pages, layouts, boundaries, route handlers. Public and admin UI live together. |
 | [`app/api/`](app/api) | HTTP backend. Resource-style and action-style paths coexist. Protection is not inherited from folder names. |
 | [`actions/`](actions) | Next.js server actions; currently blog create/update/delete only. |
-| [`components/`](components) | Public/admin feature components plus a large shadcn/Radix primitive set. |
-| [`components/layout/`](components/layout) | Public shell and active navbar. [`components/header.tsx`](components/header.tsx) is a separate legacy/unused header implementation. |
-| [`hooks/`](hooks) | Alert, cookie, mobile, and toast hooks. Some duplicate similarly named UI hooks under `components/ui/`. |
+| [`components/cksi/`](components/cksi) | Public design system: shell header/footer, `site.css`, route map, page components under `pages/`, curated album/story registry, and DB-record templates (`ArticleLayout`, `EventLayout`). See [`DESIGN.md`](DESIGN.md). |
+| [`components/`](components) | Feature components that the public pages slot in (contact, partnership, volunteer and donation forms; cookies; SEO; analytics) and admin components, plus a large shadcn/Radix primitive set. |
+| [`components/layout/main-layout.tsx`](components/layout/main-layout.tsx) | Chooses the public `.cksi-site` shell or the bare admin wrapper by pathname. |
+| [`hooks/`](hooks) | Alert, cookie, mobile, and toast hooks. `hooks/use-mobile.tsx` duplicates `components/ui/use-mobile.tsx`; neither is imported. |
 | [`lib/`](lib) | Auth, provider adapters, monitoring, utilities, validation, and backend services. |
 | [`lib/db/`](lib/db) | Domain-like service classes using `lib/db/index.ts`; many live routes instead use `lib/prisma.ts` directly. |
 | [`types/`](types) | Shared interfaces/enums and NextAuth augmentation. Several manually duplicated database types currently produce type errors. |
 | [`utils/`](utils) | Shared Zod schemas; overlaps conceptually with `lib/validations/`. |
-| [`data/`](data) | Static presentation data for programs, impact, partners, testimonials, and legacy blog/gallery data. |
 | [`prisma/`](prisma) | Schema and seed scripts. No tracked `prisma/migrations/` directory exists. |
 | [`scripts/`](scripts) | Admin provisioning/checking and historical Supabase-to-Neon migration/export utilities. Several are unsafe/legacy. |
 | [`tests/`](tests) | Vitest setup, reusable `tests/helpers/` auth/request/assertion/provider utilities, and unit/integration route tests. `tests/setup/environment.ts` strips runtime credentials, maps only test database URLs, and blocks unmocked HTTP. |
 | [`.github/workflows/backend-tests.yml`](.github/workflows/backend-tests.yml) | Test-only CI workflow for pushes and pull requests; the broader BE-0004 quality gate is not implemented. |
-| [`public/`](public) | CKSI logo (500×500 PNG, about 104 KB) and small placeholder files. |
+| [`public/`](public) | CKSI logo, `placeholder.svg`, and [`public/cksi/`](public/cksi): self-hosted fonts, eight illustrations, archive photographs in three sizes and four short films (about 64 MB). |
+| `design-review/`, `design-review-v2/` | Approved prototype, mockups and review notes. Git-ignored; `design-review/Media-selection.csv` contains private Drive links and must not be committed. |
 | Root Markdown | Engineering rules, backend audit/fix backlog, setup/design notes. Documentation includes stale Supabase/NITHUB references. |
 
 Duplicated/legacy paths to avoid copying:
 
 - `lib/prisma.ts` and `lib/db/index.ts` are competing Prisma clients.
-- `lib/db/donations.ts`, `lib/db-queries.ts`, and donation route logic overlap.
-- `components/header.tsx` and `components/layout/header/navbar.tsx` are separate headers; the latter is active through `MainLayout`.
-- `hooks/use-toast.ts`, `components/ui/use-toast.ts`, Sonner `Toast`, and legacy Radix-style `Toaster` are inconsistent.
+- `lib/db/donations.ts` and donation route logic overlap (`lib/db-queries.ts` has been removed).
+- `hooks/use-toast.ts` and the Sonner `Toast` in `components/ui/toast.tsx` coexist in admin code; the Radix-style `Toaster` and `components/ui/use-toast.ts` were removed.
+- Tailwind classes and `components/ui/` primitives do not belong on public pages; the public shell resets them. Use `site.css` classes, or `LegacySlot` as a last resort.
 - `utils/validation.ts` and `lib/validations/` split schemas.
 - Supabase setup/migration material remains although runtime persistence is Prisma/PostgreSQL.
 
 ## Runtime and Deployment Model
 
-**Confirmed:** Next.js App Router renders Server Components by default; files marked `"use client"` own state, effects, browser APIs, or event handlers. [`app/layout.tsx`](app/layout.tsx) mounts session, cookie, theme, analytics, alert, and toast providers. [`components/layout/main-layout.tsx`](components/layout/main-layout.tsx) uses `usePathname` to select the public navbar/footer shell or allow the nested admin layout to supply its own shell.
+**Confirmed:** Next.js App Router renders Server Components by default; files marked `"use client"` own state, effects, browser APIs, or event handlers. [`app/layout.tsx`](app/layout.tsx) mounts session, cookie, theme, analytics, alert, and toast providers. [`components/layout/main-layout.tsx`](components/layout/main-layout.tsx) uses `usePathname`: public routes render inside `<div class="cksi-site" data-page="…">` with the CKSI header and footer, and admin routes render bare so `app/admin/layout.tsx` supplies its own shell.
 
 Server rendering patterns:
 
 - Public blog pages query Prisma directly as Server Components.
-- Gallery detail/homepage featured events call same-origin APIs through cached helpers in [`lib/gallery.ts`](lib/gallery.ts).
+- `/gallery` and `/gallery/[slug]` read events through cached helpers in [`lib/gallery.ts`](lib/gallery.ts). The homepage no longer reads gallery events.
+- Curated albums and stories (`/gallery/albums/[key]`, `/blog/stories/[key]`) are static pages generated from `components/cksi/designed-content.ts`.
 - Many admin pages are Client Components that fetch internal APIs after mount.
 - Blog writes use server actions and `revalidatePath`.
 - Route handlers use the Node runtime implicitly; upload and crypto code rely on Node APIs.
@@ -143,32 +162,41 @@ Database connections:
 
 Images:
 
-- `next/image` is widely used, but [`next.config.mjs`](next.config.mjs) sets `images.unoptimized: true`, so Next.js image transformation is disabled.
+- Public pages use plain `<img>` elements with explicit `width`, `height` and `alt`, served from `public/cksi/`. `next/image` remains only in admin gallery/media pages. [`next.config.mjs`](next.config.mjs) sets `images.unoptimized: true`.
 - Cloudinary is an allowed remote host.
 
 ## Application Route Map
 
 ### Public pages
 
+Every public page renders inside the `.cksi-site` shell. Page markup lives in `components/cksi/pages/`; the `app/` file sets metadata and passes in forms or database records.
+
 | Route | Purpose | Data/rendering | File |
 |---|---|---|---|
-| `/` | Homepage | Static hero/program content plus server-fetched latest gallery events | [`app/page.tsx`](app/page.tsx) |
-| `/about` | Organization story | Static components/metadata | [`app/(about)/about/page.tsx`](<app/(about)/about/page.tsx>) |
-| `/about/faq` | FAQ | Static accordion-style content | [`app/(about)/about/faq/page.tsx`](<app/(about)/about/faq/page.tsx>) |
-| `/about/leadership` | Leadership/board | Static components | [`app/(about)/about/leadership/page.tsx`](<app/(about)/about/leadership/page.tsx>) |
-| `/work` | Work overview | Static sections plus cached gallery helper | [`app/work/page.tsx`](app/work/page.tsx) |
-| `/work/places` | Places | Minimal static page | [`app/work/places/page.tsx`](app/work/places/page.tsx) |
-| `/programs` | Program cards/filter | Client state over static data; does not query `Program` | [`app/programs/page.tsx`](app/programs/page.tsx) |
-| `/gallery` | Search/filter gallery | Client fetch to public gallery API; injects demo data on failure | [`app/gallery/page.tsx`](app/gallery/page.tsx) |
-| `/gallery/[slug]` | Event media/detail/lightbox | Server cached API fetch, client lightbox | [`app/gallery/[slug]/page.tsx`](app/gallery/[slug]/page.tsx) |
-| `/blog` | Published blog search/filter/pagination | Server Prisma queries; URL query state | [`app/blog/page.tsx`](app/blog/page.tsx) |
-| `/blog/[slug]` | Article and SEO metadata | Server Prisma query; sanitized rich HTML | [`app/blog/[slug]/page.tsx`](app/blog/[slug]/page.tsx) |
-| `/contact` | Contact information/form | Visible form currently simulates submission | [`app/contact/page.tsx`](app/contact/page.tsx) |
-| `/donate` | Donation checkout | Client API calls + Paystack Inline | [`app/donate/page.tsx`](app/donate/page.tsx) |
-| `/donate/demo` | Demo donation UI | Simulated flow | [`app/donate/demo/page.tsx`](app/donate/demo/page.tsx) |
-| `/donate/success` | Donation confirmation UI | Client effects/confetti | [`app/donate/success/page.tsx`](app/donate/success/page.tsx) |
-| `/volunteer` | Volunteer information/application | React Hook Form + shared Zod + API | [`app/volunteer/page.tsx`](app/volunteer/page.tsx) |
-| `/partnerships` | Partnership information/proposal | Visible proposal form simulates submission | [`app/partnerships/page.tsx`](app/partnerships/page.tsx) |
+| `/` | Homepage with rotating portrait hero | Static designed content plus Organization structured data | [`app/page.tsx`](app/page.tsx) |
+| `/about` | Organisation story | Static | [`app/(about)/about/page.tsx`](<app/(about)/about/page.tsx>) |
+| `/about/leadership` | Staff and board | Static; portraits from `public/cksi/` | [`app/(about)/about/leadership/page.tsx`](<app/(about)/about/leadership/page.tsx>) |
+| `/about/faq` | FAQ | Static | [`app/(about)/about/faq/page.tsx`](<app/(about)/about/faq/page.tsx>) |
+| `/work`, `/work/places` | Work overview and places served | Static | [`app/work/`](app/work) |
+| `/programs` | Programme overview | Static | [`app/programs/page.tsx`](app/programs/page.tsx) |
+| `/programs/genotype-testing`, `/genetic-counseling`, `/family-support`, `/campus-tour` | Programme pages | Static | [`app/programs/`](app/programs) |
+| `/press` | Press coverage | Static | [`app/press/page.tsx`](app/press/page.tsx) |
+| `/blog` | Stories index with search, category and pagination | Server Prisma query of published posts, merged with curated stories (deduped by source slug); URL query state | [`app/blog/page.tsx`](app/blog/page.tsx) |
+| `/blog/[slug]` | Database article | Server Prisma query; sanitized HTML in `ArticleLayout` | [`app/blog/[slug]/page.tsx`](app/blog/[slug]/page.tsx) |
+| `/blog/stories/[key]` | Curated story (2) | Static, `generateStaticParams`, `dynamicParams = false` | [`app/blog/stories/[key]/page.tsx`](app/blog/stories/[key]/page.tsx) |
+| `/gallery` | Event gallery | Curated albums plus published DB events from `getGalleryEvents` (deduped by source slug) | [`app/gallery/page.tsx`](app/gallery/page.tsx) |
+| `/gallery/[slug]` | Database event album | Cached gallery helper; `EventLayout` | [`app/gallery/[slug]/page.tsx`](app/gallery/[slug]/page.tsx) |
+| `/gallery/albums/[key]` | Curated album (7) | Static, `generateStaticParams`, `dynamicParams = false` | [`app/gallery/albums/[key]/page.tsx`](app/gallery/albums/[key]/page.tsx) |
+| `/contact` | Contact | `ContactForm` → `/api/contact` | [`app/contact/page.tsx`](app/contact/page.tsx) |
+| `/partnerships` | Partnership enquiries | `PartnershipForm` → `/api/contact` | [`app/partnerships/page.tsx`](app/partnerships/page.tsx) |
+| `/volunteer` | Volunteer application | `VolunteerForm` → `/api/volunteer` | [`app/volunteer/page.tsx`](app/volunteer/page.tsx) |
+| `/donate` | Donation | `DonateForm` → `/api/donations/checkout` or `/api/donations/transfer-notification`; bank details and Bachs availability read on the server | [`app/donate/page.tsx`](app/donate/page.tsx) |
+| `/donate/success` | Post-payment status | Client polls `/api/donations/status` with a stored status token; `noindex` | [`app/donate/success/page.tsx`](app/donate/success/page.tsx) |
+| `/donate/demo` | Simulated donation preview from the design review | Local state only; `noindex` | [`app/donate/demo/page.tsx`](app/donate/demo/page.tsx) |
+| `/directory` | "All pages" index linked from the footer; hosts cookie settings and the newsletter form | Static; `noindex` | [`app/directory/page.tsx`](app/directory/page.tsx) |
+| `/directory/error` | Preview of the error page | Static; `noindex` | [`app/directory/error/page.tsx`](app/directory/error/page.tsx) |
+
+`app/not-found.tsx` and `app/error.tsx` render designed pages and set `data-page` through `DataPage`. `app/loading.tsx` still uses the old Tailwind/Framer Motion design (see CTX-019).
 
 ### Admin pages
 
@@ -250,84 +278,82 @@ Layout hierarchy:
 app/layout.tsx
   SessionProvider
   CookieProvider
-  CookieConsentManager (also mounted inside CookieProvider)
+    CookieConsentManager (banner + preferences)
+    GoogleTagManager (after analytics consent)
   ThemeProvider
   MainLayout
-    public: Navbar -> main -> Footer
-    admin: child AdminLayout supplies sidebar/top bar/main
+    public: div.cksi-site[data-page]
+              SiteHeader -> main#main(.inside) -> SiteFooter
+              SiteEffects
+    admin:  bare wrapper; app/admin/layout.tsx supplies sidebar/top bar/main
   GlobalAlertDialog
   Sonner Toast
-  Paystack script + Google Analytics
 ```
 
 Key boundaries and composition:
 
-- Public pages are mostly Server Components composed from feature components.
-- Interactive forms, galleries, carousels, navbar, cookie UI, and admin pages are Client Components.
-- The public navbar is [`components/layout/header/navbar.tsx`](components/layout/header/navbar.tsx); it has shared desktop dropdown state, a standalone Blog link, mobile sheet navigation, keyboard Escape handling, focus states, and reduced-motion handling.
-- Admin navigation is embedded in [`app/admin/layout.tsx`](app/admin/layout.tsx); Volunteers is not included in its navigation array even though the page exists.
-- Global loading/error/not-found files exist, plus blog-specific loading/error and admin blog/gallery/donation loading states.
-- SEO uses root/page metadata, dynamic metadata for blog/gallery details, `sitemap.ts`, and `robots.txt`. [`lib/seo.ts`](lib/seo.ts) exists but is not the universal metadata path.
-- Cookie consent is duplicated in the root tree and uses stale placeholder domains/routes.
-- Analytics is mounted regardless of the consent code's result; **Needs verification:** whether Google consent defaults prevent collection before consent in the deployed tag configuration.
+- Designed pages in [`components/cksi/pages/`](components/cksi/pages) are Server Components with no client state. The `app/` route file adds metadata, structured data, database reads and form slots.
+- Public behaviour (navigation menus, homepage hero rotation, gallery viewer, film playback, reveal effects) lives in [`components/cksi/site-effects.tsx`](components/cksi/site-effects.tsx). `SiteEffects` binds the shell and `PageEffects` binds page content; both re-bind on route change and tear down listeners through an `AbortSignal`.
+- Interactive forms are Client Components in `components/contact`, `components/partnerships`, `components/volunteer` and `components/donate`, passed to pages through a `formSlot` prop. They use `site.css` class names.
+- [`components/cksi/route-map.ts`](components/cksi/route-map.ts) maps each pathname to a `data-page` key (which selects page-specific CSS) and a `<main>` class. Unknown `/blog/<slug>` and `/gallery/<slug>` paths map to the article and event templates; anything else maps to `404`.
+- Curated albums and stories are registered in [`components/cksi/designed-content.ts`](components/cksi/designed-content.ts). Each entry carries the slug the original site used, so `/gallery` and `/blog` hide duplicate database copies.
+- Admin navigation is embedded in [`app/admin/layout.tsx`](app/admin/layout.tsx).
+- SEO: `publicPageMetadata()` and `PUBLIC_PAGES` in [`lib/public-seo.ts`](lib/public-seo.ts) cover the main public routes and feed `app/sitemap.ts`; other designed pages call `generateMetadata` from `lib/seo.ts`. See [`SEO.md`](SEO.md).
 
 Known frontend inconsistencies:
 
-- The homepage contains a nested `<main>` because `MainLayout` wraps `app/page.tsx`, which returns another `<main>`.
-- Public homepage hero/program sections are hard-coded and do not use admin-managed DB records.
-- `/programs` uses static data despite a `Program` model/service.
-- Several links target nonexistent routes such as `/about/scd` and program detail paths; verify before relying on them.
-- Gallery and dashboard inject demo data on request failures, hiding operational problems.
+- Public homepage content is hard-coded and does not use the admin-managed `HomepageContent`/`HeroCarousel` records (CTX-010).
+- `/programs` and the programme pages are static despite a `Program` model/service.
+- `app/loading.tsx` uses the old design (CTX-019).
+- Cookie preferences and the newsletter form are reachable only from `/directory`, not from the footer (CTX-020).
+- `PUBLIC_PAGES` omits `/press`, the four programme pages, curated albums and curated stories, so they are missing from the sitemap (CTX-021).
 
 ## Design System and Styling
 
-**Confirmed:** Tailwind uses class-based dark mode, CSS variables for shadcn semantics, DM Serif Display for serif headings, and Plus Jakarta Sans for body text. CKSI tokens include red, blue, warm, dark, body, spacing, radii, and reusable classes such as `.container-base`, `.section-padding`, `.btn-primary`, and `.card-base`.
+**Confirmed:** the public site is styled entirely by [`components/cksi/site.css`](components/cksi/site.css), a port of the approved HTML prototype. [`DESIGN.md`](DESIGN.md) documents its tokens, typography, imagery, components and rules.
+
+- Every rule is scoped to `.cksi-site:not(#cksi-scope)`; the id selector lets it beat Tailwind preflight, utilities and `app/globals.css`. A reset inside `.cksi-site` returns elements to browser defaults, so Tailwind classes have no visible effect on public pages. `LegacySlot` opts a subtree out of the reset (used once, for the newsletter form on `/directory`).
+- Tokens are CSS custom properties (`--paper`, `--ink`, `--red`, `--sky`, `--marine`, …). Fonts (DM Serif Display, Plus Jakarta Sans, Archivo) are self-hosted from `public/cksi/`.
+- Admin pages keep Tailwind, the `cksi` colour tokens in `tailwind.config.ts`, shadcn variables and the base heading styles in `app/globals.css`, and fonts loaded through `next/font` in `app/layout.tsx`.
 
 Inconsistencies:
 
-- `tailwind.config.ts` still contains a complete unrelated “NITHUB” green/deep-blue palette mapped to `primary`/`secondary`.
-- Components mix CKSI semantic tokens, shadcn variables, raw Tailwind colors, and one-off hex values.
-- `app/globals.css` initially sets `body` to Arial before later Tailwind/font classes apply.
-- Dark variables exist, but most CKSI pages use fixed light colors; dark-mode completeness is not established.
-- `transition-all` remains in multiple components despite [`RULES.md`](RULES.md) forbidding it.
-- `images.unoptimized: true` prevents Next.js optimization despite extensive `next/image` usage.
-
-Reusable primitives live in [`components/ui/`](components/ui). Lucide is the standard icon library. Framer Motion and CSS transitions provide animation; motion behavior is not consistently reduced-motion aware outside the navbar.
+- `tailwind.config.ts` still contains an unrelated “NITHUB” green/deep-blue palette mapped to `primary`/`secondary`.
+- `app/globals.css` sets `body` to Arial before the Tailwind base layer applies.
+- Dark-mode variables and `ThemeProvider` remain, but the public site is light only.
+- `site.css` is about 135 KB and carries per-page rules for every designed page; it loads on every public route.
+- About 29 generated shadcn primitives in `components/ui/` are unused.
 
 ## Accessibility and Responsive Behavior
 
 Confirmed strengths:
 
-- Radix/shadcn dialogs, sheets, selects, and form primitives provide baseline keyboard semantics.
-- Most forms have visible labels; React Hook Form surfaces field messages.
-- The active navbar supports focus-visible, Escape, mobile sheet navigation, icon labels, and reduced motion.
-- Gallery lightbox supports Escape and arrow keys.
-- Responsive Tailwind grids and breakpoints are used broadly (`sm`, `md`, `lg`, occasional `xl/2xl`).
+- The header renders a skip link to `#main`, and every public page has a single `<main id="main">`.
+- Navigation uses `<details>` disclosure groups with keyboard and Escape handling; the menu button updates `aria-expanded` and its label. It collapses to the menu button at 1000px.
+- The homepage hero honours `prefers-reduced-motion` (starts paused), pauses on hover and stops when the visitor uses the controls.
+- The album viewer supports thumbnails, arrow keys, swipe and Escape. Films play only on request and have text descriptions.
+- Public images carry explicit `width`, `height` and `alt`.
+- Forms have visible labels, report errors with `role="alert"` and move focus to the success state.
+- Layouts reflow at 1080px and stack at 760px, with small-phone rules down to 345px. Pages were reviewed at 375, 768, 1024 and 1440px during the redesign.
+- Admin primitives (Radix dialogs, selects) provide baseline keyboard semantics.
 
 Confirmed gaps:
 
-- No skip link is mounted, despite an accessibility utility existing.
-- The homepage has nested `main` landmarks.
-- Some icon-only buttons rely on `title` or have no accessible label.
-- Cookie preferences are hand-built as a visual overlay rather than a focus-trapped dialog; the close “×” lacks an accessible label.
-- Several animations use `transition-all`, autoplay, pulsing, or layout animation without honoring `prefers-reduced-motion`.
-- Hero carousel controls lack explicit labels and autoplay is enabled by default.
-- Some plain `<img>` usage remains in admin blog.
-- Contact/partnership success messages are not connected to a real submission or explicit live region.
+- Cookie preferences are a hand-built overlay rather than a focus-trapped dialog, and are not reachable from the footer (CTX-020).
+- `app/loading.tsx` renders unstyled text inside the public shell (CTX-019).
 - Admin tables can overflow narrow screens; no consistent responsive table wrapper was confirmed.
-- Root viewport does not disable zoom, which is good. Color contrast has not been measured; **Needs verification** through automated/manual WCAG checks.
+- Colour contrast has not been measured; **Needs verification** through automated/manual WCAG checks.
 
 ## State Management and Data Fetching
 
-- Server reads: direct Prisma in blog/admin blog, service classes in sitemap/homepage APIs, and cached same-origin fetches for gallery.
-- Browser reads: ad hoc `fetch` in gallery and most admin pages, generally from `useEffect`.
+- Server reads: direct Prisma in blog/admin blog and sitemap, service classes in homepage APIs, and cached gallery helpers for `/gallery` and `/gallery/[slug]`. Designed public pages are otherwise static.
+- Browser reads: ad hoc `fetch` in most admin pages, generally from `useEffect`; `/donate/success` polls donation status. Public forms `fetch` their APIs on submit.
 - URL state: blog search/category/page uses `searchParams`; most admin filters are local state and not shareable.
-- Local state: dominant approach for forms, dialogs, loading, filters, carousel, and upload progress.
+- Local state: dominant approach for forms, dialogs, loading, filters and upload progress. Public page behaviour is DOM-driven from `site-effects.tsx` rather than React state.
 - Zustand: only the global alert dialog.
 - No SWR/React Query usage, request deduplication, standardized retry, or optimistic update framework.
 - Independent dashboard requests correctly use `Promise.all`; event detail also fetches event/media in parallel.
-- Gallery `/gallery` duplicates data-fetch behavior already available through the server helper.
-- Homepage gallery helper uses `React.cache`, but self-fetching the application's own API adds an HTTP layer compared with direct service/Prisma access.
+- The gallery helper uses `React.cache`, but self-fetching the application's own API adds an HTTP layer compared with direct service/Prisma access.
 - Admin homepage independently fetches homepage content then hero data; this can be parallelized.
 - Error behavior is inconsistent: alerts/toasts, silent catches, console logs, demo fallback data, or empty arrays.
 
@@ -337,11 +363,11 @@ Confirmed gaps:
 |---|---|---|---|---|
 | Admin login | Controlled state; HTML email/required | NextAuth credentials; Zod + bcrypt + ADMIN role | Email/password | Generic invalid-credentials message; no login rate limit/audit |
 | Blog create/edit | RHF + Zod resolver | Server action + same Zod | Admin-authored content | Rich editor bundle is large; image upload uses API |
-| Volunteer | RHF + shared Zod | `/api/volunteer` + same Zod | Name, email, phone, location, free text | Good validation; success scrolls page; no email |
-| Donation | Controlled/manual checks | create/verify routes with manual checks | Donor contact and payment metadata | Provider integrity gap; receipt/newsletter flags are discarded |
-| Contact | HTML required/email only | **No call**; simulated timer | Name, email, phone, message | Backend exists but UI does not use it |
-| Newsletter signup/popup | HTML email | Opens Substack; no `/api/newsletter` call | Email | Google Sheets API is orphaned from UI |
-| Partnership | HTML required only | **No backend**; simulated timer | Organization/contact/proposal | False success state |
+| Volunteer | Controlled state + shared Zod (`volunteerFormSchema`), two steps | `/api/volunteer` + same Zod | Name, email, phone, location, free text | Focus moves to the success state; no confirmation email |
+| Donation | Controlled state; card or naira transfer; amount/currency preselect from URL | `/api/donations/checkout` (Bachs) or `/api/donations/transfer-notification` | Donor contact, transfer date, sender name | Card shown only when Bachs is configured; success page polls status |
+| Contact | Controlled state; subject from `lib/validations/contact.ts` | `/api/contact` | Name, email, phone, message | Privacy note asks visitors to leave out medical and bank details |
+| Newsletter signup | HTML email | `/api/newsletter` | Email | Mounted only on `/directory`; still Tailwind-styled inside `LegacySlot` |
+| Partnership | Controlled state | `/api/contact` with a partnership subject | Organisation, contact, proposal | Shares the contact sheet; no separate partnership store |
 | Gallery create/edit | Controlled manual state | Admin gallery APIs; partial manual validation | Content metadata | No shared Zod contract |
 | Media upload | Browser MIME/size/dropzone | Cloudinary upload route; weak server checks | Files/metadata | Partial-failure/orphan risk |
 | Homepage/hero | Controlled manual state | Publicly exposed APIs; no schema | Site content/media URLs | Not reflected by current public homepage |
@@ -526,9 +552,8 @@ Index and migration concerns are detailed in [`BACKEND_AUDIT_CKSI.md`](BACKEND_A
 |---|---|---|---|
 | Paystack | Public key in browser; secret Bearer verification; HMAC webhook | No explicit timeout/retry | Verify route marks temporary errors failed; webhook DB failures can be acknowledged; monthly flow incomplete |
 | Cloudinary | API key/secret server upload/delete; public unsigned preset in `MediaUpload` | No explicit timeout/retry | Full server buffering, client-only policy, two-step orphan risk |
-| Google Sheets | Service account email/private key + sheet IDs | No explicit timeout/retry | Route returns 500; `USER_ENTERED` formula risk; visible UI does not call APIs |
-| Google Analytics | `GoogleAnalytics` in root; GTM donation events | Managed script behavior | Consent ordering **Needs verification**; GA variables beyond public ID are unused |
-| Substack | Browser opens subscription URL | Browser/new-tab only | Separate from `/api/newsletter`; no confirmed CKSI-owned server record |
+| Google Sheets | Service account email/private key + sheet IDs | No explicit timeout/retry | Route returns 500; `USER_ENTERED` formula risk; called by the contact, partnership and newsletter forms |
+| Google Tag Manager | `GoogleTagManager` inside `CookieProvider` | Managed script behavior | Loads only after analytics consent; see [`ANALYTICS.md`](ANALYTICS.md) |
 | Email | Template generator only | No transport configured | Receipt, volunteer, and admin notifications are TODOs |
 | Upstash Redis | Packages installed | Not used | Rate limiting remains process-local |
 | Neon/PostgreSQL | Prisma `DATABASE_URL`, schema `DIRECT_URL` | Prisma defaults | Two client pools; direct/pooled deployment behavior needs verification |
@@ -539,18 +564,9 @@ Index and migration concerns are detailed in [`BACKEND_AUDIT_CKSI.md`](BACKEND_A
 
 ### Public homepage content and hero loading
 
-```mermaid
-sequenceDiagram
-    Browser->>Next page: GET /
-    Next page->>HeroSection: render hard-coded hero
-    Next page->>FeaturedUpdates: render server component
-    FeaturedUpdates->>getGalleryEvents: cached helper
-    getGalleryEvents->>/api/gallery/events: HTTP fetch, revalidate 60s
-    API->>PostgreSQL: published GalleryEvent query
-    API-->>Homepage: event summaries
-```
+`app/page.tsx` renders `HomePage` from `components/cksi/pages/homepage.tsx` plus Organization structured data. The hero portraits, captions and section content are static markup; `SiteEffects` rotates the hero every six seconds (paused for reduced motion, on hover and after manual navigation).
 
-**Confirmed:** `HomepageContent` and `HeroCarousel` are not read by `app/page.tsx`. Admin changes through `/api/homepage` and `/api/hero` do not control the visible homepage hero. Helper failures return empty content rather than a typed outage.
+**Confirmed:** `HomepageContent` and `HeroCarousel` are not read by any public page. Admin changes through `/api/homepage` and `/api/hero` do not control the visible homepage (CTX-010). The homepage no longer shows database gallery events.
 
 ### Admin authentication/session propagation
 
@@ -617,8 +633,8 @@ sequenceDiagram
     Cloudinary-->>Admin: URL/publicId/metadata
     Admin->>Media API: finalize metadata
     Media API->>PostgreSQL: GalleryMedia
-    Visitor->>Public Gallery API: event/media read
-    Visitor->>Gallery page: cards/lightbox
+    Visitor->>/gallery: curated albums + published DB events (server)
+    Visitor->>/gallery/[slug]: EventLayout + viewer
 ```
 
 The Cloudinary and DB writes are not atomic. Event cascade deletion removes rows only. Individual media deletion continues after Cloudinary failure. Public event list is cached but unpaginated.
@@ -627,7 +643,7 @@ The Cloudinary and DB writes are not atomic. Event cascade deletion removes rows
 
 - Contact API: public JSON → manual validation/rate limit → Google Sheets `Contact!A:H`.
 - Newsletter API: public JSON → email/source validation/rate limit → Google Sheets `Newsletter!A:D`.
-- **Confirmed UI mismatch:** contact UI simulates success; newsletter UI opens Substack. Neither inspected UI calls these APIs.
+- `/contact` and `/partnerships` post to the contact API; `NewsletterSignupForm` (on `/directory`) posts to the newsletter API.
 
 ### Admin dashboard statistics
 
@@ -720,7 +736,7 @@ Missing instrumentation is broad: auth outcomes, authorization failures, payment
 | Component/accessibility | None |
 | E2E | None |
 | Security/migration/load | None |
-| CI | `.github/workflows/backend-tests.yml` runs `pnpm test` on pull requests and pushes to `dev`/`main`; full BE-0004 gates are not present |
+| CI | `.github/workflows/backend-tests.yml` runs `npm test` on pull requests and pushes to `dev`/`main`; full BE-0004 gates are not present |
 | ESLint config | None found |
 | Formatter config | None found |
 
@@ -780,36 +796,36 @@ Names only; no values were copied.
 Verified against [`package.json`](package.json):
 
 ```bash
-pnpm install
-pnpm dev
-pnpm test
-pnpm test:watch
-pnpm test:coverage
-pnpm db:generate
-pnpm db:push
-pnpm db:migrate
-pnpm db:seed
-pnpm db:studio
+npm install
+npm run dev
+npm test
+npm run test:watch
+npm run test:coverage
+npm run db:generate
+npm run db:push
+npm run db:migrate
+npm run db:seed
+npm run db:studio
 ```
 
 Notes:
 
-- `pnpm lint` is declared but not usable until ESLint is configured.
-- No typecheck script exists; use `pnpm exec tsc --noEmit`.
+- `npm run lint` is declared but not usable until ESLint is configured.
+- No typecheck script exists; use `npx tsc --noEmit`.
 - Backend test conventions and database isolation/reset rules are documented in [`TESTING.md`](TESTING.md). Copy [`.env.test.example`](.env.test.example) to ignored `.env.test.local` only when an integration test needs a disposable PostgreSQL database.
-- `pnpm exec tsc --noEmit -p tsconfig.test.json` type-checks the test harness independently of existing application errors.
+- `npx tsc --noEmit -p tsconfig.test.json` type-checks the test harness independently of existing application errors.
 - `db:push` bypasses migration history and should not be the production schema workflow.
 
 ## Build and Deployment Commands
 
 ```bash
-pnpm build   # prisma generate && next build
-pnpm start
+npm run build   # prisma generate && next build
+npm run start
 ```
 
 **Confirmed:** current builds ignore type and lint failures. Remove the ignore flags only after fixing errors and configuring ESLint. Google Fonts require network access during build because `next/font/google` is used.
 
-**CI:** [`.github/workflows/backend-tests.yml`](.github/workflows/backend-tests.yml) installs with pnpm 10.16.1 on Node 22 and runs `pnpm test`. Type checking, linting, builds, migration checks, and coverage artifacts remain in BE-0004 scope.
+**CI:** [`.github/workflows/backend-tests.yml`](.github/workflows/backend-tests.yml) installs with `npm ci` on Node 22 and runs `npm test`. Type checking, linting, builds, migration checks, and coverage artifacts remain in BE-0004 scope.
 
 **Inferred deployment:** likely Vercel + Neon based on comments, serverless dependencies, and admin copy. **Needs verification:** production provider, runtime regions, pooled/direct DB URLs, webhook URL, cron support, backups, environment separation, and secret rotation.
 
@@ -829,14 +845,17 @@ This table summarizes current high-value issues. See [`BACKEND_AUDIT_CKSI.md`](B
 | CTX-008 | Important | Quality | Type/lint failures remain hidden in build; BE-0001 added the initial test runner, BE-0002 added reusable auth/route helpers, and BE-0003 added provider mocks, but the full CI gate is still missing | command results/config/tests workflow | Unchecked types and skipped lint/build validation can still regress | BE-0004 |
 | CTX-009 | Important | Observability | Process-local logs/metrics/rate limits; random connection metric | monitoring code | Misleading operations | Epics 7–9 |
 | CTX-010 | Important | Homepage | Admin-managed hero/content not rendered publicly | page vs homepage service | Admin edits appear ineffective | Needs product/frontend remediation |
-| CTX-011 | Important | Forms | Contact/partnership simulate success; newsletter API disconnected | client components | Lost submissions/false UX | Needs integration task |
+| CTX-011 | Resolved | Forms | Contact and partnership forms now post to `/api/contact`; the newsletter form posts to `/api/newsletter` | client components | — | Done with the UI rebuild |
 | CTX-012 | Important | Dashboard | Placeholder/mismatched stats and demo fallback | admin dashboard/stats APIs | Misleading admin data | BE-0907 |
 | CTX-013 | Important | Validation | Most external boundaries lack shared schemas/bounds | API catalog | Invalid/expensive requests | Epic 5 |
 | CTX-014 | Important | Security | Google Sheets formula injection; CSP unsafe directives | Sheets routes/config | Staff/browser risk | BE-0505 + CSP hardening |
-| CTX-015 | Important | Privacy | Cookie manager mounted twice; analytics consent behavior unclear | root/CookieProvider | Duplicate UI, consent uncertainty | Needs verification/fix |
-| CTX-016 | Nice-to-have | Frontend | Duplicate legacy components/tokens/toast systems | repository map | Maintenance inconsistency | Safe cleanup after quality gate |
+| CTX-015 | Important | Privacy | Cookie manager is now mounted once inside `CookieProvider` and GTM waits for analytics consent; the preferences overlay is not a focus-trapped dialog | CookieProvider, [`ANALYTICS.md`](ANALYTICS.md) | Keyboard/screen-reader friction | Accessibility fix |
+| CTX-016 | Nice-to-have | Frontend | Old public components, `data/` and the old toast system were removed on 2026-12-25. Remaining: ~29 unused shadcn primitives, duplicate `use-mobile` hooks, NITHUB Tailwind palette | repository map | Maintenance noise | Optional cleanup |
 | CTX-017 | Important | Routing | Blog detail uses synchronous params under Next 15 | typecheck output | Type failure/runtime fragility | BE-0506 |
-| CTX-018 | Important | Performance | Unbounded gallery/media and unoptimized images | gallery/config | Payload and bandwidth growth | Epic 11 |
+| CTX-018 | Important | Performance | Unbounded gallery/media and unoptimized images; `site.css` (~135 KB) loads on every public route | gallery/config, `components/cksi/site.css` | Payload and bandwidth growth | Epic 11 |
+| CTX-019 | Nice-to-have | Frontend | `app/loading.tsx` still uses the old Tailwind/Framer Motion design; inside the public shell its styles are reset, so it shows unstyled "CKSI Loading..." text | `app/loading.tsx`, `site.css` reset | Inconsistent loading state | Rebuild in the new design or remove |
+| CTX-020 | Important | Privacy/UX | Cookie settings and the newsletter form appear only on `/directory`; the site footer links to `/directory` but has no cookie-settings control | `components/cksi/site-footer.tsx`, `components/cksi/pages/directory.tsx` | Visitors cannot easily change consent | Add cookie settings (and newsletter if wanted) to the footer |
+| CTX-021 | Important | SEO | `PUBLIC_PAGES` omits `/press`, the four programme pages, curated albums and curated stories, so the sitemap misses them | `lib/public-seo.ts`, `app/sitemap.ts` | Weaker indexing | Add the routes and update `tests/unit/lib/sitemap.test.ts` |
 
 Already-present partial mitigations, not completed epics:
 
@@ -845,7 +864,6 @@ Already-present partial mitigations, not completed epics:
 - Paystack webhook signature verification exists.
 - Gallery public list has one-minute revalidation and limits preview media to one image.
 - Donation export is capped at 5,000 rows.
-- Navbar stability/accessibility improvements are present in the dirty working tree.
 
 ## Active Remediation Plan
 
@@ -873,9 +891,11 @@ Recommended execution order is the dependency order in the epic file: establish 
 
 ### Preferred placement
 
-- New page/layout/boundary: `app/<route>/`.
+- New page/layout/boundary: `app/<route>/` for routing, metadata and data; designed markup in `components/cksi/pages/<name>.tsx`, registered in `components/cksi/route-map.ts`. Follow [`DESIGN.md`](DESIGN.md).
+- Public styling: `components/cksi/site.css`, scoped under `.cksi-site:not(#cksi-scope)` and `[data-page=<key>]` for page rules.
+- Public behaviour: `components/cksi/site-effects.tsx`, or a Client Component passed through a page slot.
 - Shared feature UI: `components/<feature>/`.
-- Primitive wrapper: `components/ui/` only when it is truly generic.
+- Primitive wrapper: `components/ui/` only when it is truly generic (admin only).
 - Client behavior: `hooks/`.
 - Request schemas: `lib/validations/<domain>.ts`, inferred types exported from Zod.
 - Domain invariant: `lib/<domain>/service.ts` or an agreed domain directory introduced under BE-1001.
@@ -890,11 +910,12 @@ Recommended execution order is the dependency order in the epic file: establish 
 - Redirecting `requireAdminAuth` inside APIs.
 - Browser-only authorization, validation, upload limits, or destructive confirmation.
 - `any`, request-body casts, process-local production controls, demo fallback data, silent empty-array errors, or hard-coded credentials.
-- New use of `lib/db-queries.ts`, the second Prisma client, legacy toast system, Supabase docs, or unrelated NITHUB tokens.
+- New use of the second Prisma client, Supabase docs, or unrelated NITHUB tokens.
+- Tailwind utilities, shadcn primitives, `next/image` wrappers or Framer Motion on public pages. Use `site.css` classes and `site-effects.tsx`.
 
 ### Minimum verification by change type
 
-- Frontend: keyboard/focus, responsive breakpoints, reduced motion, empty/loading/error states, TypeScript, lint, component/accessibility test.
+- Frontend: keyboard/focus, 375/768/1024/1440px, reduced motion, empty/loading/error states, TypeScript, lint. There are no component tests; the Vitest suite covers backend code only.
 - Backend: anonymous/user/admin authorization, Zod failures, status/error code, provider timeout/failure, structured logs/metrics.
 - Database: migration on production-like copy, rollback/backup notes, index/query plan, data backfill verification.
 - Payment: reference/amount/currency/email mismatch, duplicate/out-of-order webhook, timeout, idempotency.
@@ -1136,7 +1157,7 @@ Recommended execution order is the dependency order in the epic file: establish 
 
 ### Runtime/configuration
 
-- [`package.json`](package.json), [`pnpm-lock.yaml`](pnpm-lock.yaml)
+- [`package.json`](package.json), [`package-lock.json`](package-lock.json)
 - [`next.config.mjs`](next.config.mjs)
 - [`tsconfig.json`](tsconfig.json)
 - [`tailwind.config.ts`](tailwind.config.ts)
@@ -1166,11 +1187,13 @@ Recommended execution order is the dependency order in the epic file: establish 
 
 ### Frontend
 
+- [`DESIGN.md`](DESIGN.md)
+- [`components/cksi/`](components/cksi): `site.css`, `site-header.tsx`, `site-footer.tsx`, `site-effects.tsx`, `route-map.ts`, `designed-content.ts`, `pages/`
 - [`app/page.tsx`](app/page.tsx)
-- [`components/layout/header/navbar.tsx`](components/layout/header/navbar.tsx)
 - [`app/admin/layout.tsx`](app/admin/layout.tsx)
 - [`app/blog/`](app/blog), [`components/blog/`](components/blog)
-- [`app/gallery/`](app/gallery), [`components/gallery/`](components/gallery)
+- [`app/gallery/`](app/gallery)
+- [`components/partnerships/partnership-form.tsx`](components/partnerships/partnership-form.tsx)
 - [`components/contact/contact-form.tsx`](components/contact/contact-form.tsx)
 - [`components/donate/donate-form.tsx`](components/donate/donate-form.tsx)
 - [`components/volunteer/volunteer-form.tsx`](components/volunteer/volunteer-form.tsx)
@@ -1204,3 +1227,4 @@ Recommended execution order is the dependency order in the epic file: establish 
 - [ ] Logging, metrics, alerting, or admin operations behavior changes.
 - [ ] Deployment, build, test, lint, or package-manager configuration changes.
 - [ ] A major dependency is upgraded.
+- [ ] A public page is added or removed, or the design system in `components/cksi/` changes.

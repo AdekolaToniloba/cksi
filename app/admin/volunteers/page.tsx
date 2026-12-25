@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { toCsv } from "@/lib/csv";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -112,7 +113,7 @@ export default function AdminVolunteersPage() {
   };
 
   const exportToCSV = () => {
-    const csvContent = [
+    const csvContent = toCsv([
       [
         "Name",
         "Email",
@@ -133,15 +134,13 @@ export default function AdminVolunteersPage() {
         v.status,
         new Date(v.createdAt).toISOString(),
       ]),
-    ]
-      .map((row) => row.join(","))
-      .join("\n");
+    ]);
 
     const blob = new Blob([csvContent], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `volunteers-${new Date().toISOString().split("T")[0]}.csv`;
+    a.download = `volunteers-page-${new Date().toISOString().split("T")[0]}.csv`;
     a.click();
   };
 
@@ -299,7 +298,7 @@ export default function AdminVolunteersPage() {
               data-testid="export-button"
             >
               <Download className="h-4 w-4 mr-2" />
-              Export
+              Export this page
             </Button>
           </div>
         </CardContent>

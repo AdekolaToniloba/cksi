@@ -1,6 +1,7 @@
 // lib/db/programs.ts
 import { db } from "./index";
-import { Program, CreateProgramInput, ProgramStatus } from "@/types";
+import { Program, CreateProgramInput } from "@/types";
+import { ProgramStatus, type Prisma } from "@prisma/client";
 import { generateSlug } from "@/lib/utils";
 import { logger } from "@/lib/monitoring/logger";
 
@@ -32,7 +33,7 @@ export class ProgramService {
     data: Partial<CreateProgramInput>
   ): Promise<Program> {
     try {
-      const updateData: any = { ...data };
+      const updateData: Prisma.ProgramUncheckedUpdateInput = { ...data };
 
       if (data.title) {
         updateData.slug = generateSlug(data.title);
@@ -86,7 +87,7 @@ export class ProgramService {
     } = {}
   ): Promise<Program[]> {
     try {
-      const where: any = {};
+      const where: Prisma.ProgramWhereInput = {};
 
       if (params.status) {
         where.status = params.status;

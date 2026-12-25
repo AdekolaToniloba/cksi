@@ -1,10 +1,12 @@
 // lib/auth.ts
 import { NextAuthOptions, getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { getClientIPFromHeaders } from "@/lib/utils/ip";
+import { logger } from "@/lib/monitoring/logger";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -12,7 +14,6 @@ const loginSchema = z.object({
 });
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma) as any,
   session: {
     strategy: "jwt",
   },
@@ -27,9 +28,22 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         try {
           const { email, password } = loginSchema.parse(credentials);
+          const accountKey = email.trim().toLowerCase();
+
+          // Throttle by client IP and by account so neither password spraying
+          // nor a targeted guess against one admin can run unbounded.
+          const ip = getClientIPFromHeaders(req?.headers);
+          const [byIp, byAccount] = await Promise.all([
+            checkRateLimit(RATE_LIMITS.loginByIp, ip),
+            checkRateLimit(RATE_LIMITS.loginByAccount, accountKey),
+          ]);
+          if (!byIp.success || !byAccount.success) {
+            logger.warn("Login throttled", { byIp: !byIp.success, byAccount: !byAccount.success });
+            return null;
+          }
 
           const user = await prisma.user.findUnique({
             where: { email },
@@ -64,7 +78,9 @@ export const authOptions: NextAuthOptions = {
             role: user.role,
           };
         } catch (error) {
-          console.error("Auth error:", error);
+          logger.error("Login failed with an unexpected error", {
+            error: error instanceof Error ? error.name : "Unknown error",
+          });
           return null;
         }
       },

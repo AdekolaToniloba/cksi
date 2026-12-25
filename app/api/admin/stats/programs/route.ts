@@ -1,11 +1,12 @@
 // app/api/admin/stats/programs/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 
 export async function GET() {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     // For now, return empty stats since programs functionality might not be implemented yet
     const stats = {

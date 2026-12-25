@@ -94,9 +94,9 @@ export default function EventGalleryManagement() {
 
       const data = await response.json();
       setEvents(data.events || []);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching events:", error);
-      setError(error.message || "Failed to fetch events");
+      setError((error instanceof Error && error.message) || "Failed to fetch events");
 
       // Set demo data for preview
       setEvents([
@@ -143,7 +143,7 @@ export default function EventGalleryManagement() {
       }
 
       setEvents((prev) => prev.filter((event) => event.id !== id));
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error deleting event:", error);
       alert("Failed to delete event. Please try again.");
     }
@@ -168,7 +168,7 @@ export default function EventGalleryManagement() {
           event.id === id ? { ...event, isPublished: !currentStatus } : event
         )
       );
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating event status:", error);
       alert("Failed to update event status. Please try again.");
     }

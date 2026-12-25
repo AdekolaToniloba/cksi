@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { VolunteerStatus } from "@/types/volunteer";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 // Task 11: Import shared logger — removed duplicate local function
 import { logVolunteerActivity } from "@/lib/monitoring/volunteer-logger";
 
@@ -9,6 +10,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authError = await requireAdminAuthAPI();
+  if (authError) return authError;
+
   try {
     const { id } = await params;
     const volunteer = await prisma.volunteer.findUnique({
@@ -60,6 +64,9 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authError = await requireAdminAuthAPI();
+  if (authError) return authError;
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -142,6 +149,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authError = await requireAdminAuthAPI();
+  if (authError) return authError;
+
   try {
     const { id } = await params;
     // Check if volunteer exists

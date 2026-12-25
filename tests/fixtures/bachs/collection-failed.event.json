@@ -1,0 +1,28 @@
+{
+  "id": "evt_b6000d8b1288473e2ba089bd49a73e79",
+  "type": "collection.failed",
+  "created_at": "2026-09-27T17:03:30.706523+00:00",
+  "organization_id": "acct_vTYsh66Ey3WbmFYc",
+  "data": {
+    "charge_id": "ch_trigger227f4a2378384f8f8046",
+    "checkout_id": "chk_trigger3e71bf4a36d34669a216",
+    "reference": "trigger-1c5a292d0e03",
+    "status": "failed",
+    "amount": "5000.00",
+    "currency": "NGN",
+    "settlement_amount": "4950.00",
+    "settlement_currency": "NGN",
+    "processing_fee": "50.00",
+    "processing_fee_currency": "NGN",
+    "fee_bearer": "merchant",
+    "customer": {
+      "customer_id": "cust_trigger460c0dee910640429792",
+      "email": "customer@example.com",
+      "name": "Test Customer"
+    },
+    "product_cart": [],
+    "metadata": {
+      "triggered_by": "bachs trigger"
+    }
+  }
+}

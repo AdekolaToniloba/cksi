@@ -1,7 +1,9 @@
 // app/api/storage/cloudinary/upload/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { v2 as cloudinary } from "cloudinary";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { v2 as cloudinary, type UploadApiResponse } from "cloudinary";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
+import { checkRateLimit, rateLimitHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+import { getClientIP } from "@/lib/utils/ip";
 
 // Configure Cloudinary
 cloudinary.config({
@@ -13,7 +15,16 @@ cloudinary.config({
 export async function POST(request: NextRequest) {
   try {
     // Verify admin authentication
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
+
+    const rateLimit = await checkRateLimit(RATE_LIMITS.upload, getClientIP(request));
+    if (!rateLimit.success) {
+      return NextResponse.json(
+        { error: "Too many requests." },
+        { status: 429, headers: rateLimitHeaders(rateLimit) }
+      );
+    }
 
     const formData = await request.formData();
     const file = formData.get("file") as File;
@@ -53,14 +64,19 @@ export async function POST(request: NextRequest) {
     };
 
     // Upload to Cloudinary
-    const result = (await new Promise((resolve, reject) => {
+    const result = await new Promise<UploadApiResponse>((resolve, reject) => {
       cloudinary.uploader
-        .upload_stream(uploadOptions, (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
+        .upload_stream(uploadOptions, (error, uploaded) => {
+          if (error || !uploaded) reject(error ?? new Error("Cloudinary returned no result"));
+          else resolve(uploaded);
         })
         .end(buffer);
-    })) as any;
+    });
+
+    if (typeof result.secure_url !== "string" || typeof result.public_id !== "string") {
+      console.error("Cloudinary upload returned an incomplete result");
+      return NextResponse.json({ error: "Upload failed" }, { status: 502 });
+    }
 
     // Extract metadata
     const response = {
@@ -83,10 +99,10 @@ export async function POST(request: NextRequest) {
     };
 
     return NextResponse.json(response);
-  } catch (error: any) {
+  } catch (error) {
     console.error("Cloudinary upload error:", error);
     return NextResponse.json(
-      { error: error.message || "Upload failed" },
+      { error: "Upload failed" },
       { status: 500 }
     );
   }
@@ -95,7 +111,8 @@ export async function POST(request: NextRequest) {
 // Delete endpoint
 export async function DELETE(request: NextRequest) {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     const { searchParams } = new URL(request.url);
     const publicId = searchParams.get("publicId");
@@ -113,10 +130,10 @@ export async function DELETE(request: NextRequest) {
     });
 
     return NextResponse.json({ result });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Cloudinary delete error:", error);
     return NextResponse.json(
-      { error: error.message || "Delete failed" },
+      { error: "Delete failed" },
       { status: 500 }
     );
   }

@@ -1,25 +1,10 @@
-import type { Metadata } from "next";
-import { PartnershipHero } from "@/components/partnerships/partnership-hero";
-import { PartnershipTypes } from "@/components/partnerships/partnership-types";
-import { PartnershipValue } from "@/components/partnerships/partnership-value";
+// /partnerships → design-review/pages/partnerships.html with the live partnership form (notice + form + done) in the sheet.
+import { publicPageMetadata } from "@/lib/public-seo";
+import { PartnershipsPage } from "@/components/cksi/pages/partnerships";
 import { PartnershipForm } from "@/components/partnerships/partnership-form";
-// import { TrustedBy } from "@/components/partnerships/trusted-by";
-import { PartnershipCTA } from "@/components/partnerships/partnership-cta";
 
-export const metadata: Metadata = {
-  title: "Partner With Us | CKSI",
-  description: "Join forces with CKSI to create sustainable change. We work with corporate partners, local businesses, and international organizations.",
-};
+export const metadata = publicPageMetadata("/partnerships");
 
-export default function PartnershipsPage() {
-  return (
-    <main className="min-h-screen bg-[#FAF8F5]">
-      <PartnershipHero />
-      <PartnershipTypes />
-      <PartnershipValue />
-      <PartnershipForm />
-      {/* <TrustedBy /> */}
-      <PartnershipCTA />
-    </main>
-  );
+export default function Page() {
+  return <PartnershipsPage formSlot={<PartnershipForm />} />;
 }

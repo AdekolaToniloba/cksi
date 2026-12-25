@@ -27,7 +27,7 @@ Normative terms:
 - Backend: Next.js route handlers and server actions.
 - Database: PostgreSQL through Prisma.
 - Authentication: NextAuth credentials with JWT sessions and role-based authorization.
-- External services: Paystack, Cloudinary, Google Sheets, and analytics.
+- External services: Bachs (card donations; see `lib/payments/`), Paystack (legacy webhook only, until pending payments are reconciled), Cloudinary, Google Sheets, and analytics.
 - Path alias: use `@/` for project-root imports.
 - Source of truth for backend remediation: `BACKEND_AUDIT_CKSI.md` and `BACKEND_FIX_EPICS.md`.
 - Canonical architecture/context document: `PROJECT_CONTEXT.md` after it is generated.

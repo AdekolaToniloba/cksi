@@ -1,6 +1,7 @@
 // lib/db/donations.ts
 import { db } from "./index";
-import { Donation, CreateDonationInput, DonationStatus } from "@/types";
+import { Donation, CreateDonationInput } from "@/types";
+import { DonationStatus } from "@prisma/client";
 import { generatePaymentReference } from "@/lib/utils";
 import { logger } from "@/lib/monitoring/logger";
 

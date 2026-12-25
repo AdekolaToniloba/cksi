@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { DonationStatus, type Prisma } from "@prisma/client";
 import { logger } from "@/lib/monitoring/logger";
 import { metrics } from "@/lib/monitoring/metrics";
 import { requireAdminAuthAPI } from "@/lib/auth-helpers";
+import { toDonationDTO } from "@/lib/donations/serialize";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +16,16 @@ export async function GET(request: NextRequest) {
     if (authError) return authError;
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const offset = parseInt(searchParams.get("offset") || "0");
+    const requestedLimit = Number.parseInt(searchParams.get("limit") || "20", 10);
+    const requestedOffset = Number.parseInt(searchParams.get("offset") || "0", 10);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(requestedLimit, 1), 100)
+      : 20;
+    const offset = Number.isFinite(requestedOffset) ? Math.max(requestedOffset, 0) : 0;
 
-    const where: any = {};
-    if (status && ["COMPLETED", "PENDING", "FAILED"].includes(status)) {
-      where.status = status;
+    const where: Prisma.DonationWhereInput = {};
+    if (status && Object.values(DonationStatus).includes(status as DonationStatus)) {
+      where.status = status as DonationStatus;
     }
 
     const [donations, total] = await Promise.all([
@@ -45,7 +51,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: donations,
+      data: donations.map(toDonationDTO),
       meta: {
         total,
         total_raised: totalRaised._sum.amount || 0,

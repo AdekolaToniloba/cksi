@@ -1,11 +1,12 @@
 // app/api/admin/stats/blog/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminAuth } from "@/lib/auth-helpers";
+import { requireAdminAuthAPI } from "@/lib/auth-helpers";
 
 export async function GET() {
   try {
-    await requireAdminAuth();
+    const authError = await requireAdminAuthAPI();
+    if (authError) return authError;
 
     // For now, return empty stats since blog functionality might not be implemented yet
     const stats = {

@@ -17,8 +17,8 @@ export class CookieManager {
     expires.setFullYear(expires.getFullYear() + 1);
 
     document.cookie = `${CONSENT_COOKIE_NAME}=true; expires=${expires.toUTCString()}; path=/; secure; samesite=lax`;
-    document.cookie = `${PREFERENCES_COOKIE_NAME}=${JSON.stringify(
-      consentData
+    document.cookie = `${PREFERENCES_COOKIE_NAME}=${encodeURIComponent(
+      JSON.stringify(consentData)
     )}; expires=${expires.toUTCString()}; path=/; secure; samesite=lax`;
 
     // Apply preferences immediately
@@ -56,27 +56,44 @@ export class CookieManager {
     document.cookie = `${PREFERENCES_COOKIE_NAME}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
   }
 
+  /** Expires first-party GA and Clarity analytics cookies on this site. */
+  static removeAnalyticsCookies(): void {
+    if (typeof document === "undefined") return;
+
+    const expired = "expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/";
+    const hostParts = window.location.hostname.split(".");
+    const rootDomain = hostParts.slice(-2).join(".");
+
+    for (const cookie of document.cookie.split(";")) {
+      const name = cookie.split("=")[0]?.trim();
+      if (!name || !(/^(?:_ga|_gid|_gat)/.test(name) || name === "_clck" || name === "_clsk")) continue;
+      document.cookie = `${name}=; ${expired}`;
+      document.cookie = `${name}=; ${expired}; domain=.${rootDomain}`;
+    }
+  }
+
   static applyCookiePreferences(preferences: CookiePreferences): void {
     // Google Analytics
     if (preferences.analytical && typeof window !== "undefined") {
       // Enable Google Analytics
-      (window as any).gtag?.("consent", "update", {
+      window.gtag?.("consent", "update", {
         analytics_storage: "granted",
       });
     } else {
-      // Disable Google Analytics
-      (window as any).gtag?.("consent", "update", {
+      // Disable Google Analytics and remove cookies it already set
+      window.gtag?.("consent", "update", {
         analytics_storage: "denied",
       });
+      this.removeAnalyticsCookies();
     }
 
     // Facebook Pixel
     if (preferences.targeting && typeof window !== "undefined") {
       // Enable Facebook Pixel
-      (window as any).fbq?.("consent", "grant");
+      window.fbq?.("consent", "grant");
     } else {
       // Disable Facebook Pixel
-      (window as any).fbq?.("consent", "revoke");
+      window.fbq?.("consent", "revoke");
     }
 
     // Add other third-party service controls here
@@ -89,5 +106,12 @@ export class CookieManager {
       targeting: false,
       functional: false,
     };
+  }
+}
+
+declare global {
+  interface Window {
+    gtag?: (command: string, action: string, params?: Record<string, string>) => void;
+    fbq?: (command: string, action: string) => void;
   }
 }
