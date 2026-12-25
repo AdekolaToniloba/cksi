@@ -11,8 +11,13 @@ const SCRIPT = resolve(__dirname, "../../../scripts/vercel-ignore-build.sh");
 let repo: string;
 let base: string;
 
+// Git variables inherited from a caller (a hook, say) could point these commands at
+// the developer's own repository or index; drop them all and never sign commits.
+const cleanEnv = (): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+
 function git(...args: string[]) {
-  const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const result = spawnSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8", env: cleanEnv() });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
 }
@@ -28,7 +33,7 @@ function commit(message: string) {
 }
 
 function decide(previousSha: string | undefined = base, extraPath?: string) {
-  const env: NodeJS.ProcessEnv = { ...process.env, VERCEL_GIT_PREVIOUS_SHA: previousSha ?? "" };
+  const env: NodeJS.ProcessEnv = { ...cleanEnv(), VERCEL_GIT_PREVIOUS_SHA: previousSha ?? "" };
   if (extraPath) env.PATH = `${extraPath}:${process.env.PATH}`;
   const result = spawnSync("bash", [SCRIPT], { cwd: repo, encoding: "utf8", env });
   return result.status === 0 ? "skip" : "build";
@@ -93,6 +98,12 @@ describe("vercel-ignore-build.sh", () => {
     expect(decide()).toBe("skip");
   });
 
+  it("skips for a Markdown file name that git would quote", () => {
+    write('docs/What "done" means.md');
+    commit("quoted docs");
+    expect(decide()).toBe("skip");
+  });
+
   it("builds for a redeploy of the same tree", () => {
     expect(decide()).toBe("build");
   });
@@ -109,13 +120,18 @@ describe("vercel-ignore-build.sh", () => {
     expect(decide("0123456789abcdef0123456789abcdef01234567")).toBe("build");
   });
 
-  it("builds when the file filter fails", () => {
+  it.each([1, 2, 128])("builds when the docs-only check fails with status %i", (status) => {
     write("README.md", "updated\n");
     commit("docs");
+    // A git that fails only the final, exclusion check, which is the one that can skip.
+    const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
     const fakeBin = join(repo, ".fake-bin");
     mkdirSync(fakeBin);
-    writeFileSync(join(fakeBin, "awk"), "#!/bin/sh\nexit 2\n");
-    chmodSync(join(fakeBin, "awk"), 0o755);
+    writeFileSync(
+      join(fakeBin, "git"),
+      `#!/bin/sh\ncase "$*" in *exclude*) exit ${status};; esac\nexec "${realGit}" "$@"\n`,
+    );
+    chmodSync(join(fakeBin, "git"), 0o755);
     expect(decide(base, fakeBin)).toBe("build");
   });
 });

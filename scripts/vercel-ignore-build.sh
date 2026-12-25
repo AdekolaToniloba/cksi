@@ -24,30 +24,31 @@ if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
   git fetch --quiet --depth=1 origin "$base" 2>/dev/null || { echo "Base $base unavailable: building."; exit 1; }
 fi
 
-# --no-renames lists both sides of a rename, so moving a served file into docs/ still builds.
-# core.quotePath=false prints non-ASCII names as they are (docs/café.md, not "docs/caf\303\251.md").
-changed="$(git -c core.quotePath=false diff --no-renames --name-only "$base" HEAD 2>/dev/null)" || { echo "Diff failed: building."; exit 1; }
+# Git classifies the files itself through pathspecs, so no file name is ever
+# parsed here. `git diff --quiet` exits 0 for no changes, 1 for changes, and
+# anything else on an error. --no-renames counts both sides of a rename, so
+# moving a served file into docs/ still builds.
+changes() { git diff --quiet --no-renames "$base" HEAD -- "$@"; }
 
-if [ -z "$changed" ]; then
-  # Same tree as the last deployment, e.g. a manual redeploy: build.
-  echo "No file changes since $base: building."
-  exit 1
-fi
+changes .
+case $? in
+  0) echo "No file changes since $base: building."; exit 1 ;; # e.g. a manual redeploy
+  1) ;;
+  *) echo "Diff failed: building."; exit 1 ;;
+esac
 
-# A file counts as docs/CI when it is under .github/, or is Markdown outside
-# public/ (files in public/ are served as they are). awk exits 0 when some file
-# is not docs/CI (build), 1 when every file is (skip), and anything else on an
-# error (build).
-printf '%s\n' "$changed" | awk '
-  /^\.github\// { next }
-  /\.md$/ && !/^public\// { next }
-  { found = 1; exit }
-  END { exit found ? 0 : 1 }'
-status=$?
-if [ "$status" -ne 1 ]; then
-  if [ "$status" -eq 0 ]; then echo "App files changed since $base: building."; else echo "File filter failed: building."; fi
-  exit 1
-fi
+# Markdown under public/ is served as it is, so it deploys.
+changes ':(glob)public/**/*.md'
+case $? in
+  0) ;;
+  1) echo "Served Markdown changed since $base: building."; exit 1 ;;
+  *) echo "Diff failed: building."; exit 1 ;;
+esac
 
-echo "Only documentation or CI files changed since $base: skipping."
-exit 0
+# Anything other than Markdown and .github/ deploys.
+changes . ':(exclude,glob).github/**' ':(exclude,glob)**/*.md'
+case $? in
+  0) echo "Only documentation or CI files changed since $base: skipping."; exit 0 ;;
+  1) echo "App files changed since $base: building."; exit 1 ;;
+  *) echo "Diff failed: building."; exit 1 ;;
+esac
