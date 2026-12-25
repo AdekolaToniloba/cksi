@@ -22,8 +22,13 @@ export function parseArgs(args) {
     const a = args[i];
     const next = () => {
       const v = args[++i];
-      if (v === undefined) throw new UsageError(`${a} needs a value`);
+      if (v === undefined || v.startsWith("--")) throw new UsageError(`${a} needs a value`);
       return v;
+    };
+    const whole = (min) => {
+      const v = next();
+      if (!/^\d+$/.test(v) || Number(v) < min) throw new UsageError(`${a} takes a whole number of at least ${min} (got "${v}")`);
+      return Number(v);
     };
     if (a === "--base") opts.base = next().replace(/\/$/, "");
     else if (a === "--widths") {
@@ -33,9 +38,9 @@ export function parseArgs(args) {
     } else if (a === "--shots") opts.shots = next();
     else if (a === "--full") opts.full = true;
     else if (a === "--count") opts.count.push(next());
-    else if (a === "--concurrency") opts.concurrency = Math.max(1, Number(next()) || 1);
-    else if (a === "--timeout") opts.timeout = Number(next()) || opts.timeout;
-    else if (a === "--settle") opts.settle = Math.max(0, Number(next()) || 0);
+    else if (a === "--concurrency") opts.concurrency = whole(1);
+    else if (a === "--timeout") opts.timeout = whole(1);
+    else if (a === "--settle") opts.settle = whole(0);
     else if (a === "--login") opts.login = true;
     else if (a === "-h" || a === "--help") opts.help = true;
     else if (a.startsWith("--")) throw new UsageError(`unknown option ${a}`);
@@ -82,14 +87,31 @@ export function classifyRedirect(requestedUrl, finalUrl) {
   if (!finalUrl) return { redirectedTo: null, toSignIn: false };
   const requested = new URL(requestedUrl);
   const landed = new URL(finalUrl);
-  if (landed.pathname + landed.search === requested.pathname + requested.search) return { redirectedTo: null, toSignIn: false };
-  const redirectedTo = landed.pathname + landed.search;
-  return { redirectedTo, toSignIn: isSignInPath(landed.href) && !isSignInPath(requested.href) };
+  const sameOrigin = landed.origin === requested.origin;
+  if (sameOrigin && landed.pathname + landed.search === requested.pathname + requested.search) return { redirectedTo: null, toSignIn: false };
+  // Shown with its origin when it left the site being checked; query values are never shown.
+  const redirectedTo = (sameOrigin ? "" : landed.origin) + displayPath(landed.pathname + landed.search);
+  return { redirectedTo, toSignIn: sameOrigin && isSignInPath(landed.href) && !isSignInPath(requested.href) };
+}
+
+/**
+ * A path or URL for logs and reports, with every query value replaced: a URL can
+ * carry tokens, email addresses or private search text (RULES.md: no personal
+ * data in logs). Keys stay, so "/reset?token=…" still says what was checked.
+ */
+export function displayPath(pathOrUrl) {
+  const absolute = /^[a-z][a-z0-9+.-]*:/i.test(pathOrUrl);
+  const url = new URL(pathOrUrl, "http://localhost");
+  const keys = [...new Set(url.searchParams.keys())];
+  const query = keys.length ? `?${keys.map((k) => `${k}=…`).join("&")}` : "";
+  return (absolute ? url.origin : "") + url.pathname + query;
 }
 
 /** A readable, collision-free file name for a page and width. */
 export function screenshotName(path, width) {
-  const readable = (path.replace(/^\//, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "") || "home").slice(0, 60);
+  // The readable part uses the path only; query values could be private (see displayPath).
+  const { pathname } = new URL(path, "http://localhost");
+  const readable = (pathname.replace(/^\//, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "") || "home").slice(0, 60);
   const digest = createHash("sha1").update(path).digest("hex").slice(0, 8);
   return `${readable}-${digest}-${width}.jpg`;
 }

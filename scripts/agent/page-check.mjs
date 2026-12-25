@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { USAGE, UsageError, classifyRedirect, exitCode, findChrome, parseArgs, parseSetCookie, screenshotName } from "./page-check-lib.mjs";
+import { USAGE, UsageError, classifyRedirect, displayPath, exitCode, findChrome, parseArgs, parseSetCookie, screenshotName } from "./page-check-lib.mjs";
 
 let opts;
 let paths;
@@ -166,27 +166,36 @@ async function run() {
     let targetId = null;
     let sessionId = null;
     let timer;
-    const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${opts.timeout} ms`)), opts.timeout); });
+    // Set when the deadline passes: the work stops at its next step and closes any tab it opened.
+    let cancelled = false;
+    const deadline = new Promise((_, reject) => { timer = setTimeout(() => { cancelled = true; reject(new Error(`timed out after ${opts.timeout} ms`)); }, opts.timeout); });
+    const step = async (promise) => { const value = await promise; if (cancelled) throw new Error("cancelled"); return value; };
     // The main frame's current document. Its loaderId is also the requestId of the
     // document request. A location.replace() or meta refresh moves it to a new loader.
     let mainFrameId = null;
     let activeLoader = null;
     const documents = new Map(); // requestId -> { status, url, failed }
     const idleLoaders = new Set();
-    let idle;
-    const idleP = new Promise((r) => (idle = r));
-    const settleIfIdle = () => { if (activeLoader && idleLoaders.has(activeLoader)) idle(); };
-    // Skips only two network diagnostics: the document request's own HTTP status (reported
-    // as the status) and Chrome's implicit /favicon.ico request. Everything else counts.
-    const ignoredLogEntry = (entry) => {
-      if (entry.source !== "network") return false;
-      if (entry.networkRequestId && documents.has(entry.networkRequestId)) return true;
-      return Boolean(entry.url) && new URL(entry.url, opts.base).pathname === "/favicon.ico";
-    };
+    const idleWaiters = new Map(); // loaderId -> resolve
+    const markIdle = (loader) => { idleLoaders.add(loader); idleWaiters.get(loader)?.(); };
+    const waitIdle = (loader) => (idleLoaders.has(loader) ? Promise.resolve() : new Promise((r) => idleWaiters.set(loader, r)));
+    // A main-frame navigation that has started but not committed yet (location.replace, a meta refresh).
+    let navigationPending = false;
+    let navigationDone = null;
+    const finishNavigation = () => { navigationPending = false; navigationDone?.(); navigationDone = null; };
+    const waitNavigation = () => (navigationPending ? new Promise((r) => (navigationDone = r)) : Promise.resolve());
+    const isMainFrame = (frameId) => !mainFrameId || frameId === mainFrameId;
+    // Browser log entries are judged once the final main document is known (see below).
+    const logEntries = [];
     const work = (async () => {
       ({ targetId } = await send("Target.createTarget", { url: "about:blank" }));
-      ({ sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }));
-      const s = (method, params) => send(method, params, sessionId);
+      if (cancelled) {
+        // The tab arrived after the deadline: close it here, however late that is.
+        await send("Target.closeTarget", { targetId }).catch(() => {});
+        throw new Error("cancelled");
+      }
+      ({ sessionId } = await step(send("Target.attachToTarget", { targetId, flatten: true })));
+      const s = (method, params) => step(send(method, params, sessionId));
       listeners.set(sessionId, (method, p) => {
         if (method === "Network.requestWillBeSent") {
           for (const c of opts.count) if (p.request.url.includes(c)) result.counts[c]++;
@@ -194,20 +203,24 @@ async function run() {
           documents.set(p.requestId, { ...documents.get(p.requestId), status: p.response.status, url: p.response.url });
         } else if (method === "Network.loadingFailed" && p.type === "Document") {
           documents.set(p.requestId, { ...documents.get(p.requestId), failed: p.errorText });
-          if (p.requestId === activeLoader) idle();
-        } else if (method === "Page.frameNavigated" && !p.frame.parentId && (!mainFrameId || p.frame.id === mainFrameId)) {
+          markIdle(p.requestId);
+        } else if (method === "Page.frameStartedLoading" && isMainFrame(p.frameId)) {
+          navigationPending = true;
+        } else if (method === "Page.frameNavigated" && !p.frame.parentId && isMainFrame(p.frame.id)) {
           activeLoader = p.frame.loaderId;
-          settleIfIdle();
+          finishNavigation();
+          // A replaced document never goes idle: release anyone waiting on it so the loop moves on.
+          for (const [loader, release] of idleWaiters) if (loader !== activeLoader) { idleWaiters.delete(loader); release(); }
+        } else if (method === "Page.frameStoppedLoading" && isMainFrame(p.frameId)) {
+          finishNavigation(); // also ends a navigation that never committed (a 204, a download)
         } else if (method === "Runtime.exceptionThrown") {
           result.errors.push(p.exceptionDetails?.exception?.description?.split("\n")[0] || p.exceptionDetails?.text);
         } else if (method === "Runtime.consoleAPICalled" && p.type === "error") {
           result.errors.push(p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-        } else if (method === "Log.entryAdded" && p.entry.level === "error" && !ignoredLogEntry(p.entry)) {
-          // Browser-generated errors: failed subresources, CSP violations and the like.
-          result.errors.push(`${p.entry.source}: ${p.entry.text}${p.entry.url ? ` (${p.entry.url})` : ""}`.slice(0, 200));
-        } else if (method === "Page.lifecycleEvent" && p.name === "networkIdle" && (!mainFrameId || p.frameId === mainFrameId)) {
-          idleLoaders.add(p.loaderId);
-          settleIfIdle();
+        } else if (method === "Log.entryAdded" && p.entry.level === "error") {
+          logEntries.push(p.entry);
+        } else if (method === "Page.lifecycleEvent" && p.name === "networkIdle" && isMainFrame(p.frameId)) {
+          markIdle(p.loaderId);
         }
       });
       await Promise.all([s("Network.enable"), s("Page.enable"), s("Runtime.enable"), s("Log.enable"), s("Page.setLifecycleEventsEnabled", { enabled: true })]);
@@ -222,10 +235,15 @@ async function run() {
       mainFrameId = nav.frameId;
       // frameNavigated may already have moved activeLoader on to a redirect's document.
       if (!activeLoader) activeLoader = nav.loaderId;
-      if (documents.get(activeLoader)?.failed) idle();
-      settleIfIdle();
-      await idleP;
-      await sleep(opts.settle);
+      // Wait for the current document to go idle and settle. If a redirect started or
+      // replaced it meanwhile, wait for that navigation, then for the new document.
+      let settled;
+      do {
+        settled = activeLoader;
+        await step(waitIdle(settled));
+        await step(sleep(opts.settle));
+        await step(waitNavigation());
+      } while (activeLoader !== settled);
       const ev = await s("Runtime.evaluate", {
         expression: "document.fonts.ready.then(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, href: location.href }))",
         awaitPromise: true, returnByValue: true,
@@ -253,11 +271,20 @@ async function run() {
       await Promise.race([work, deadline]);
     } catch (error) {
       result.errors.push(`check failed: ${error.message}`);
+      // Let a cancelled check reach its next step and stop, so it never runs alongside the next job.
+      await within(work, 2000).catch(() => {});
     } finally {
       clearTimeout(timer);
-      work.catch(() => {});
       if (sessionId) listeners.delete(sessionId);
       if (targetId) await within(send("Target.closeTarget", { targetId }), 2000).catch(() => {});
+    }
+    // Only the final main document's own HTTP-status diagnostic is skipped (its status is
+    // reported), plus Chrome's implicit /favicon.ico request. Failed iframes and every
+    // other request still count.
+    for (const entry of logEntries) {
+      if (entry.source === "network" && entry.networkRequestId && entry.networkRequestId === activeLoader) continue;
+      if (entry.source === "network" && entry.url && new URL(entry.url, opts.base).pathname === "/favicon.ico") continue;
+      result.errors.push(`${entry.source}: ${entry.text}${entry.url ? ` (${displayPath(entry.url)})` : ""}`.slice(0, 200));
     }
     const doc = activeLoader ? documents.get(activeLoader) : null;
     if (doc) {
@@ -281,7 +308,7 @@ async function run() {
       results.push(r);
       const counts = Object.entries(r.counts).map(([k, v]) => ` count[${k}]=${v}`).join("");
       const moved = r.redirectedTo ? ` -> ${r.redirectedTo}` : "";
-      console.log(`${r.status || "ERR"} ${r.path}${moved} @${r.width} errors=${r.errors.length}${r.overflow ? " OVERFLOW" : ""}${counts}${r.shot ? ` shot=${r.shot}` : ""}`);
+      console.log(`${r.status || "ERR"} ${displayPath(r.path)}${moved} @${r.width} errors=${r.errors.length}${r.overflow ? " OVERFLOW" : ""}${counts}${r.shot ? ` shot=${r.shot}` : ""}`);
       for (const e of r.errors.slice(0, 3)) console.log(`    ${e}`);
     }
   }));

@@ -11,7 +11,7 @@ const CLI = resolve(__dirname, "../../../scripts/agent/page-check.mjs");
 const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 const page = (body: string) => `<!doctype html><html><head>${VIEWPORT}</head><body style="margin:0">${body}</body></html>`;
 
-const FIXTURES: Record<string, { status?: number; location?: string; html?: string }> = {
+const FIXTURES: Record<string, { status?: number; location?: string; html?: string; delay?: number }> = {
   "/ok": { html: page("<p>fine</p>") },
   "/wide": { html: page('<div style="width:600px;height:20px"></div>') },
   "/boom": { html: page("<script>throw new Error('boom')</script>") },
@@ -19,6 +19,13 @@ const FIXTURES: Record<string, { status?: number; location?: string; html?: stri
   "/client-redirect": { html: page("<script>setTimeout(() => history.replaceState(null, '', '/admin/login'), 50)</script>") },
   "/replace": { html: page("<script>setTimeout(() => location.replace('/ok'), 50)</script>") },
   "/admin": { status: 302, location: "/admin/login" },
+  "/broken-frame": { html: page('<iframe src="/no-such-frame"></iframe>') },
+  // Starts replacing itself inside a 1.5 s settle window; the new page arrives only
+  // after that window has ended, then throws.
+  // Replaces itself after the page has gone idle, with a slow destination: the report
+  // must describe the destination (status, URL and its error), not the page replaced.
+  "/late-replace": { html: page("<script>setTimeout(() => location.replace('/slow-boom'), 1500)</script>") },
+  "/slow-boom": { delay: 2000, html: page("<script>throw new Error('late boom')</script>") },
   "/admin/login": { html: page("<form>sign in</form>") },
 };
 
@@ -37,7 +44,7 @@ beforeAll(async () => {
       res.writeHead(fixture.status ?? 302, { location: fixture.location }).end();
       return;
     }
-    res.writeHead(fixture.status ?? 200, { "content-type": "text/html" }).end(fixture.html);
+    setTimeout(() => res.writeHead(fixture.status ?? 200, { "content-type": "text/html" }).end(fixture.html), fixture.delay ?? 0);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -68,6 +75,7 @@ describe.skipIf(!chrome)("page-check in Chrome", () => {
   beforeAll(async () => {
     ({ code, lines } = await runChecker([
       "/ok", "/wide", "/boom", "/broken-image", "/client-redirect", "/replace", "/admin?next=/admin/login", "/missing",
+      "/broken-frame",
     ]));
   }, 90_000);
 
@@ -96,8 +104,21 @@ describe.skipIf(!chrome)("page-check in Chrome", () => {
   });
 
   it("fails a server redirect to sign-in even when the query mentions sign-in", () => {
-    expect(lineFor(lines, "/admin?next=/admin/login")).toMatch(/-> \/admin\/login .*errors=1/);
+    expect(lineFor(lines, "/admin?next=…")).toMatch(/-> \/admin\/login .*errors=1/);
   });
+
+  it("never prints query values", () => {
+    expect(lines.join("\n")).not.toContain("next=/admin/login");
+  });
+
+  it("reports a failed iframe document", () => {
+    expect(lineFor(lines, "/broken-frame")).toMatch(/^200 \/broken-frame @375 errors=[1-9]/);
+  });
+
+  it("waits for a document that replaces the page during the settle window", async () => {
+    const run = await runChecker(["--settle", "1500", "/late-replace"]);
+    expect(lineFor(run.lines, "/late-replace")).toMatch(/^200 \/late-replace -> \/slow-boom @375 errors=1$/);
+  }, 30_000);
 
   it("reports the HTTP status of a missing page", () => {
     expect(lineFor(lines, "/missing")).toMatch(/^404 \/missing @375/);

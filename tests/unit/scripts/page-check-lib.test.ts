@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   UsageError,
   classifyRedirect,
+  displayPath,
   exitCode,
   isSignInPath,
   parseArgs,
@@ -31,9 +32,18 @@ describe("page-check parseArgs", () => {
     [["--widths", "0", "/"]],
     [["--bogus", "/"]],
     [["--base"]],
+    [["--shots", "--login", "/admin"]],
+    [["--timeout", "5s", "/"]],
+    [["--timeout", "0", "/"]],
+    [["--concurrency", "-1", "/"]],
+    [["--settle", "abc", "/"]],
     [[]],
   ])("rejects %j", (args) => {
     expect(() => parseArgs(args)).toThrow(UsageError);
+  });
+
+  it("accepts a settle time of zero", () => {
+    expect(parseArgs(["--settle", "0", "/"]).opts.settle).toBe(0);
   });
 
   it("allows --help without paths", () => {
@@ -76,6 +86,17 @@ describe("page-check redirects", () => {
     });
   });
 
+  it("reports a redirect that only changes the origin, with the origin", () => {
+    expect(classifyRedirect("http://localhost:3000/about", "https://example.org/about")).toEqual({
+      redirectedTo: "https://example.org/about",
+      toSignIn: false,
+    });
+  });
+
+  it("never shows query values in a redirect", () => {
+    expect(classifyRedirect("http://localhost/a", "http://localhost/reset?token=secret&email=a%40b.c").redirectedTo).toBe("/reset?token=…&email=…");
+  });
+
   it("reports other redirects without failing them", () => {
     expect(classifyRedirect("http://localhost/old", "http://localhost/new")).toEqual({ redirectedTo: "/new", toSignIn: false });
   });
@@ -90,12 +111,24 @@ describe("page-check redirects", () => {
   });
 });
 
+describe("page-check displayPath", () => {
+  it("keeps query keys and drops their values", () => {
+    expect(displayPath("/search?q=private+text&page=2")).toBe("/search?q=…&page=…");
+    expect(displayPath("http://localhost:3000/reset?token=abc")).toBe("http://localhost:3000/reset?token=…");
+    expect(displayPath("/about")).toBe("/about");
+  });
+});
+
 describe("page-check screenshotName", () => {
   it("gives different files to paths that look alike", () => {
     const a = screenshotName("/donate?currency=USD&amount=100", 375);
     const b = screenshotName("/donate?currency=USD_amount=100", 375);
     expect(a).not.toBe(b);
-    expect(a).toMatch(/^donate_currency_USD_amount_100-[0-9a-f]{8}-375\.jpg$/);
+    expect(a).toMatch(/^donate-[0-9a-f]{8}-375\.jpg$/);
+  });
+
+  it("keeps query values out of the file name", () => {
+    expect(screenshotName("/reset?token=secret", 375)).not.toContain("secret");
   });
 
   it("names the home page", () => {
