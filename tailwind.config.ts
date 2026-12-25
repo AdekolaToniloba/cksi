@@ -155,26 +155,10 @@ const config = {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
-        // app/loading.tsx
-        "loading-bob": {
-          "0%, 100%": { transform: "translateY(0)" },
-          "50%": { transform: "translateY(-15px)" },
-        },
-        "loading-shadow": {
-          "0%, 100%": { transform: "scale(1)", opacity: "0.3" },
-          "50%": { transform: "scale(0.6)", opacity: "0.1" },
-        },
-        "loading-fade": {
-          from: { opacity: "0" },
-          to: { opacity: "1" },
-        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
-        "loading-bob": "loading-bob 1.5s ease-in-out infinite",
-        "loading-shadow": "loading-shadow 1.5s ease-in-out infinite",
-        "loading-fade": "loading-fade 0.3s ease-out both",
       },
     },
   },

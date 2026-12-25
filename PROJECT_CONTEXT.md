@@ -84,7 +84,7 @@ Versions below use installed lockfile versions where material.
 | Admin styling | Tailwind CSS | 3.4.18 installed | Admin utilities, `cksi` tokens and shadcn variables; has no visible effect inside the public shell | [`tailwind.config.ts`](tailwind.config.ts), [`app/globals.css`](app/globals.css) |
 | UI primitives | shadcn/ui + Radix | mixed pinned versions | Admin dialogs, tables, selects, menus; many generated primitives are unused | [`components/ui/`](components/ui), [`components.json`](components.json) |
 | Icons | Lucide | 0.454.0 installed | Inline Lucide SVG markup on public pages; `lucide-react` in admin | [`components/cksi/icons.tsx`](components/cksi/icons.tsx) |
-| Motion | CSS transitions + `site-effects.tsx`; Framer Motion | 12.23.25 installed | Public motion is CSS plus small DOM effects; Framer Motion remains only in [`app/loading.tsx`](app/loading.tsx) | [`components/cksi/site-effects.tsx`](components/cksi/site-effects.tsx) |
+| Motion | CSS transitions + `site-effects.tsx` | — | Public motion is CSS plus small DOM effects; no animation library is installed | [`components/cksi/site-effects.tsx`](components/cksi/site-effects.tsx) |
 | Forms | Controlled React state; React Hook Form | 7.67.0 installed | Public forms use controlled React state; the volunteer form validates with the shared Zod schema. React Hook Form remains in the admin blog form | [`components/volunteer/volunteer-form.tsx`](components/volunteer/volunteer-form.tsx), [`components/blog/blog-form.tsx`](components/blog/blog-form.tsx) |
 | Validation | Zod | 3.25.76 installed | Auth, volunteer, blog schemas; partial shared schemas | [`lib/validations/volunteer.ts`](lib/validations/volunteer.ts), [`utils/validation.ts`](utils/validation.ts) |
 | Database | PostgreSQL + Prisma | Prisma 5.22.0 | Relational persistence and queries | [`prisma/schema.prisma`](prisma/schema.prisma) |
@@ -196,7 +196,7 @@ Every public page renders inside the `.cksi-site` shell. Page markup lives in `c
 | `/directory` | "All pages" index linked from the footer; hosts cookie settings and the newsletter form | Static; `noindex` | [`app/directory/page.tsx`](app/directory/page.tsx) |
 | `/directory/error` | Preview of the error page | Static; `noindex` | [`app/directory/error/page.tsx`](app/directory/error/page.tsx) |
 
-`app/not-found.tsx` and `app/error.tsx` render designed pages and set `data-page` through `DataPage`. `app/loading.tsx` still uses the old Tailwind/Framer Motion design (see CTX-019).
+`app/not-found.tsx` and `app/error.tsx` render designed pages and set `data-page` through `DataPage`. There is no `loading.tsx` above a page that calls `notFound()`: a loading boundary starts streaming the response, with status 200, before the page has finished rendering, so a missing post or event would not return 404 (CTX-019, enforced by `tests/unit/app/loading-boundaries.test.ts`).
 
 ### Admin pages
 
@@ -295,7 +295,6 @@ Known frontend inconsistencies:
 
 - Public homepage content is hard-coded and does not use the admin-managed `HomepageContent`/`HeroCarousel` records (CTX-010).
 - `/programs` and the programme pages are static despite a `Program` model/service.
-- `app/loading.tsx` uses the old design (CTX-019).
 - Cookie preferences and the newsletter form are reachable only from `/directory`, not from the footer (CTX-020).
 - `PUBLIC_PAGES` omits `/press`, the four programme pages, curated albums and curated stories, so they are missing from the sitemap (CTX-021).
 
@@ -331,7 +330,6 @@ Confirmed strengths:
 Confirmed gaps:
 
 - Cookie preferences are a hand-built overlay rather than a focus-trapped dialog, and are not reachable from the footer (CTX-020).
-- `app/loading.tsx` renders unstyled text inside the public shell (CTX-019).
 - Admin tables can overflow narrow screens; no consistent responsive table wrapper was confirmed.
 - Colour contrast has not been measured; **Needs verification** through automated/manual WCAG checks.
 
@@ -832,7 +830,7 @@ This table summarizes current high-value issues. See [`BACKEND_AUDIT_CKSI.md`](B
 | CTX-016 | Nice-to-have | Frontend | Old public components, `data/` and the old toast system were removed on 2026-12-25. Remaining: ~29 unused shadcn primitives, duplicate `use-mobile` hooks, NITHUB Tailwind palette | repository map | Maintenance noise | Optional cleanup |
 | CTX-017 | Important | Routing | Blog detail uses synchronous params under Next 15 | typecheck output | Type failure/runtime fragility | BE-0506 |
 | CTX-018 | Important | Performance | Unbounded gallery/media and unoptimized images; `site.css` (~135 KB) loads on every public route | gallery/config, `components/cksi/site.css` | Payload and bandwidth growth | Epic 11 |
-| CTX-019 | Nice-to-have | Frontend | `app/loading.tsx` still uses the old Tailwind/Framer Motion design; inside the public shell its styles are reset, so it shows unstyled "CKSI Loading..." text | `app/loading.tsx`, `site.css` reset | Inconsistent loading state | Rebuild in the new design or remove |
+| CTX-019 | Resolved | Frontend | `app/loading.tsx` and `app/blog/loading.tsx` were removed: they showed old-design loaders (unstyled inside the public shell) and made missing posts and events return 200 instead of 404 | `app/blog/[slug]`, `app/gallery/[slug]` | — | Done 2026-12-25 |
 | CTX-020 | Important | Privacy/UX | Cookie settings and the newsletter form appear only on `/directory`; the site footer links to `/directory` but has no cookie-settings control | `components/cksi/site-footer.tsx`, `components/cksi/pages/directory.tsx` | Visitors cannot easily change consent | Add cookie settings (and newsletter if wanted) to the footer |
 | CTX-021 | Important | SEO | `PUBLIC_PAGES` omits `/press`, the four programme pages, curated albums and curated stories, so the sitemap misses them | `lib/public-seo.ts`, `app/sitemap.ts` | Weaker indexing | Add the routes and update `tests/unit/lib/sitemap.test.ts` |
 
